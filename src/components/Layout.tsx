@@ -9,7 +9,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
-import { normalizeUsername } from '../utils/gamification';
+import { getTotalProfileExp, normalizeUsername } from '../utils/gamification';
 import { Avatar } from './Avatar';
 import { RankBadge } from './RankBadge';
 
@@ -282,7 +282,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               onChange={(e) => setJumpHandle(e.target.value)}
               placeholder="Jump to @username"
               aria-label="Jump to username"
-              className="w-full rounded-full bg-[#16181C] border border-[#2F3336] pl-10 pr-4 py-2.5 text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
+              className="w-full rounded-full bg-[#16181C] border border-[#2F3336] pl-10 pr-4 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
             />
           </form>
 
@@ -325,7 +325,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                       <span className="font-mono truncate">@{p.username}</span>
                     </div>
                   </div>
-                  <RankBadge ownerExp={p.ownerExp} />
+                  <RankBadge exp={getTotalProfileExp(p)} />
                 </Link>
               ))}
             </div>

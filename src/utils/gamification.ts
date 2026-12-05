@@ -1,4 +1,4 @@
-import { LevelProgress, RankTier } from '../types/chando';
+import { ChandoProfile, LevelProgress, RankTier } from '../types/chando';
 
 export const EXP_PER_LIKE_OWNER = 10;
 export const EXP_PER_LIKE_COMMANDER = 5;
@@ -15,14 +15,19 @@ export const RANK_TIERS: RankTier[] = [
 ];
 
 /**
- * Each level requires 50 * level EXP incrementally, or cleanly 50 EXP per level
- * so active creators feel steady, transparent progression:
+ * Each level requires 50 EXP per level so active creators & commanders feel steady progression:
  * Lv 1: 0 EXP | Lv 5: 200 EXP | Lv 10: 450 EXP | Lv 20: 950 EXP | Lv 50: 2450 EXP
  */
 export const EXP_PER_LEVEL = 50;
 
-export function calculateLevelProgress(ownerExp: number): LevelProgress {
-  const safeExp = Math.max(0, Math.floor(ownerExp));
+export function getTotalProfileExp(
+  profile: Pick<ChandoProfile, 'ownerExp' | 'commanderExp'>
+): number {
+  return Math.max(0, (profile.ownerExp || 0) + (profile.commanderExp || 0));
+}
+
+export function calculateLevelProgress(totalExp: number): LevelProgress {
+  const safeExp = Math.max(0, Math.floor(totalExp));
   const level = Math.floor(safeExp / EXP_PER_LEVEL) + 1;
   const currentLevelExp = safeExp % EXP_PER_LEVEL;
   const progressPercent = Math.min(100, Math.round((currentLevelExp / EXP_PER_LEVEL) * 100));

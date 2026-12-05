@@ -14,6 +14,7 @@ import { ChandoCommand, ChandoProfile } from '../types/chando';
 import {
   calculateAcceptanceRate,
   calculateLevelProgress,
+  getTotalProfileExp,
   isTopCommander,
   normalizeUsername,
 } from '../utils/gamification';
@@ -178,7 +179,8 @@ export function ProfilePage() {
     );
   }
 
-  const levelInfo = calculateLevelProgress(profile.ownerExp);
+  const totalProfileExp = getTotalProfileExp(profile);
+  const levelInfo = calculateLevelProgress(totalProfileExp);
   const acceptanceRate = calculateAcceptanceRate(profile.acceptedCount, profile.declinedCount);
 
   return (
@@ -221,10 +223,11 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={handleCopyProfileLink}
-              className="min-h-[40px] px-4 py-2 rounded-full bg-[#D4FF2A] text-black text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
+              aria-label="Share profile link"
+              className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#D4FF2A] text-black text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-              {copiedLink ? 'Link Copied' : 'Share Profile Link'}
+              {copiedLink ? 'Copied' : 'Share'}
             </button>
           </div>
         </div>
@@ -234,7 +237,7 @@ export function ProfilePage() {
             <h2 className="text-xl font-display font-extrabold text-[#E7E9EA] tracking-tight">
               {profile.displayName}
             </h2>
-            <RankBadge ownerExp={profile.ownerExp} />
+            <RankBadge exp={totalProfileExp} />
             {isTopCommander(profile.commanderExp) && (
               <TopCommanderBadge commanderExp={profile.commanderExp} />
             )}
@@ -263,13 +266,6 @@ export function ProfilePage() {
                 {acceptanceRate !== null ? `${acceptanceRate}%` : '—'}
               </strong>{' '}
               Acceptance Rate
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <strong className="text-[#E7E9EA] font-mono tabular-nums">
-                {profile.commanderExp}
-              </strong>{' '}
-              Commander EXP
             </span>
           </div>
 
@@ -342,7 +338,7 @@ export function ProfilePage() {
               value={commandInput}
               onChange={(e) => setCommandInput(e.target.value)}
               placeholder={`Dare @${profile.username} to do something creative…`}
-              className="w-full rounded-2xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none resize-none"
+              className="w-full rounded-2xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none resize-none"
             />
 
             <div className="flex items-center justify-between gap-3">
@@ -511,7 +507,7 @@ export function ProfilePage() {
         <ShareCardModal
           command={shareCommand}
           ownerDisplayName={profile.displayName}
-          ownerExp={profile.ownerExp}
+          profileExp={totalProfileExp}
           onClose={() => setShareCommand(null)}
         />
       )}

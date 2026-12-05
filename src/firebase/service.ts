@@ -26,6 +26,7 @@ import {
   COMMAND_DEADLINE_MS,
   EXP_PER_LIKE_COMMANDER,
   EXP_PER_LIKE_OWNER,
+  getTotalProfileExp,
   normalizeUsername,
 } from '../utils/gamification';
 import { CompressedImageResult } from '../utils/imageCompressor';
@@ -553,14 +554,21 @@ export async function toggleLikeCommandAtomic(params: {
   const ownerRef = doc(db, 'profiles', ownerProfile.uid);
   const commanderRef = doc(db, 'profiles', commanderProfile.uid);
 
-  const prevLevel = calculateLevelProgress(ownerProfile.ownerExp).level;
+  const prevOwnerTotalExp = getTotalProfileExp(ownerProfile);
   const nextOwnerExp = currentlyLiked
     ? Math.max(0, ownerProfile.ownerExp - EXP_PER_LIKE_OWNER)
     : ownerProfile.ownerExp + EXP_PER_LIKE_OWNER;
+  const nextOwnerTotalExp = nextOwnerExp + ownerProfile.commanderExp;
+  const prevOwnerLevel = calculateLevelProgress(prevOwnerTotalExp).level;
+  const nextOwnerLevel = calculateLevelProgress(nextOwnerTotalExp).level;
+
+  const prevCommanderTotalExp = getTotalProfileExp(commanderProfile);
   const nextCommanderExp = currentlyLiked
     ? Math.max(0, commanderProfile.commanderExp - EXP_PER_LIKE_COMMANDER)
     : commanderProfile.commanderExp + EXP_PER_LIKE_COMMANDER;
-  const nextLevel = calculateLevelProgress(nextOwnerExp).level;
+  const nextCommanderTotalExp = commanderProfile.ownerExp + nextCommanderExp;
+  const prevCommanderLevel = calculateLevelProgress(prevCommanderTotalExp).level;
+  const nextCommanderLevel = calculateLevelProgress(nextCommanderTotalExp).level;
 
   try {
     const batch = writeBatch(db);
@@ -597,9 +605,9 @@ export async function toggleLikeCommandAtomic(params: {
       });
     }
 
-    if (!currentlyLiked && nextLevel > prevLevel) {
+    if (!currentlyLiked && nextOwnerLevel > prevOwnerLevel) {
       const levelNotifId = generateId('ntf');
-      const rankName = calculateLevelProgress(nextOwnerExp).rank.name;
+      const rankName = calculateLevelProgress(nextOwnerTotalExp).rank.name;
       batch.set(doc(db, 'notifications', levelNotifId), {
         recipientUid: ownerProfile.uid,
         actorUid: liker.uid,
@@ -607,7 +615,27 @@ export async function toggleLikeCommandAtomic(params: {
         type: 'level_up',
         commandId: command.id,
         commandText: command.text,
-        message: `Level Up! You reached Lv.${nextLevel} (${rankName}) from proof likes.`,
+        message: `Level Up! You reached Lv.${nextOwnerLevel} (${rankName}) from proof likes.`,
+        read: false,
+        createdAt: now,
+      });
+    }
+
+    if (
+      !currentlyLiked &&
+      commanderProfile.uid !== ownerProfile.uid &&
+      nextCommanderLevel > prevCommanderLevel
+    ) {
+      const cmdLevelNotifId = generateId('ntf');
+      const cmdRankName = calculateLevelProgress(nextCommanderTotalExp).rank.name;
+      batch.set(doc(db, 'notifications', cmdLevelNotifId), {
+        recipientUid: commanderProfile.uid,
+        actorUid: liker.uid,
+        actorUsername: liker.username,
+        type: 'level_up',
+        commandId: command.id,
+        commandText: command.text,
+        message: `Level Up! You reached Lv.${nextCommanderLevel} (${cmdRankName}) from Commander EXP.`,
         read: false,
         createdAt: now,
       });
@@ -616,7 +644,7 @@ export async function toggleLikeCommandAtomic(params: {
     await batch.commit();
     return {
       liked: !currentlyLiked,
-      ownerLeveledUpTo: !currentlyLiked && nextLevel > prevLevel ? nextLevel : undefined,
+      ownerLeveledUpTo: !currentlyLiked && nextOwnerLevel > prevOwnerLevel ? nextOwnerLevel : undefined,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `commands/${command.id}/likes/${liker.uid}`);

@@ -175,7 +175,7 @@ export function AuthModal() {
                     value={username}
                     onChange={(e) => setUsername(normalizeUsername(e.target.value))}
                     placeholder="your_handle"
-                    className="w-full py-3 pl-1 bg-transparent text-sm text-[#E7E9EA] font-mono focus:outline-none"
+                    className="w-full py-3 pl-1 bg-transparent text-base sm:text-sm text-[#E7E9EA] font-mono focus:outline-none"
                   />
                 </div>
               </div>
@@ -192,7 +192,7 @@ export function AuthModal() {
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder={firebaseUser?.displayName || 'Your Name'}
-                  className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
+                  className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
                 />
               </div>
 
@@ -212,7 +212,7 @@ export function AuthModal() {
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   placeholder="Tell visitors what kind of dares you love doing..."
-                  className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
+                  className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
                 />
               </div>
 
@@ -268,7 +268,7 @@ export function AuthModal() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="Email address"
-                      className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
+                      className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
                     />
                     <input
                       type="password"
@@ -277,7 +277,7 @@ export function AuthModal() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Password (min 6 characters)"
-                      className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
+                      className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
                     />
                     {error && <p className="text-xs text-[#F4212E] leading-relaxed">{error}</p>}
                     <button

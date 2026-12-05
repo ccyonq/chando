@@ -124,7 +124,7 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
               maxLength={50}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
+              className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
             />
           </div>
 
@@ -143,7 +143,7 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
               maxLength={160}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
+              className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
             />
           </div>
 

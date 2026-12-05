@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Play, Search } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
 import { ChandoCommand } from '../types/chando';
-import { calculateAcceptanceRate, normalizeUsername } from '../utils/gamification';
+import { calculateAcceptanceRate, getTotalProfileExp, normalizeUsername } from '../utils/gamification';
 import { Avatar } from '../components/Avatar';
 import { RankBadge } from '../components/RankBadge';
 import { CommandCard } from '../components/CommandCard';
@@ -102,7 +102,7 @@ export function DiscoverPage() {
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Open any profile by @username…"
               aria-label="Open profile by username"
-              className="w-full rounded-full bg-[#0D0F12] border border-[#2F3336] pl-10 pr-4 py-2.5 text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
+              className="w-full rounded-full bg-[#0D0F12] border border-[#2F3336] pl-10 pr-4 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
             />
           </div>
         </form>
@@ -145,7 +145,7 @@ export function DiscoverPage() {
                 </p>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#2F3336]/70">
-                  <RankBadge ownerExp={p.ownerExp} />
+                  <RankBadge exp={getTotalProfileExp(p)} />
                   <span className="text-[11px] text-[#71767B] font-mono tabular-nums">
                     {p.completedCount} done{rate !== null ? ` · ${rate}%` : ''}
                   </span>
@@ -188,7 +188,7 @@ export function DiscoverPage() {
         <ShareCardModal
           command={shareCommand}
           ownerDisplayName={shareOwner?.displayName || `@${shareCommand.ownerUsername}`}
-          ownerExp={shareOwner?.ownerExp ?? 0}
+          profileExp={shareOwner ? getTotalProfileExp(shareOwner) : 0}
           onClose={() => setShareCommand(null)}
         />
       )}

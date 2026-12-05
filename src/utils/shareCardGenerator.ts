@@ -4,7 +4,7 @@ import { calculateLevelProgress } from './gamification';
 export interface ShareCardOptions {
   command: ChandoCommand;
   ownerDisplayName: string;
-  ownerExp: number;
+  profileExp: number;
 }
 
 function loadDrawableImage(url: string): Promise<HTMLImageElement> {
@@ -72,7 +72,7 @@ function wrapTextLines(
  * - Footer: "Command me on Chando • @username"
  */
 export async function generateShareCardDataUrl(options: ShareCardOptions): Promise<string> {
-  const { command, ownerDisplayName, ownerExp } = options;
+  const { command, ownerDisplayName, profileExp } = options;
   const W = 1080;
   const H = 1920;
 
@@ -104,7 +104,7 @@ export async function generateShareCardDataUrl(options: ShareCardOptions): Promi
   ctx.textBaseline = 'top';
   ctx.fillText('Chando', 96, 102);
 
-  const progress = calculateLevelProgress(ownerExp);
+  const progress = calculateLevelProgress(profileExp);
   ctx.fillStyle = '#71767B';
   ctx.font = '600 28px "JetBrains Mono", monospace';
   const rankMeta = `Lv.${progress.level} ${progress.rank.name}`;

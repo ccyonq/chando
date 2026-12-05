@@ -36,6 +36,7 @@ import {
   COMMAND_DEADLINE_MS,
   EXP_PER_LIKE_COMMANDER,
   EXP_PER_LIKE_OWNER,
+  getTotalProfileExp,
   normalizeUsername,
 } from '../utils/gamification';
 import { CompressedImageResult } from '../utils/imageCompressor';
@@ -845,21 +846,28 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         );
 
         const ownerBefore = demoProfiles.find((p) => p.uid === command.ownerUid);
-        const prevLevel = ownerBefore ? calculateLevelProgress(ownerBefore.ownerExp).level : 1;
+        const prevOwnerLevel = ownerBefore
+          ? calculateLevelProgress(getTotalProfileExp(ownerBefore)).level
+          : 1;
+        const commanderBefore = demoProfiles.find((p) => p.uid === command.commanderUid);
+        const prevCommanderLevel = commanderBefore
+          ? calculateLevelProgress(getTotalProfileExp(commanderBefore)).level
+          : 1;
 
         setDemoProfiles((prev) =>
           prev.map((p) => {
             if (p.uid === command.ownerUid) {
-              const nextExp = Math.max(
+              const nextOwnerExp = Math.max(
                 0,
                 p.ownerExp + (currentlyLiked ? -EXP_PER_LIKE_OWNER : EXP_PER_LIKE_OWNER)
               );
-              const nextLevel = calculateLevelProgress(nextExp).level;
-              if (!currentlyLiked && nextLevel > prevLevel) {
-                const rankName = calculateLevelProgress(nextExp).rank.name;
+              const nextTotalExp = nextOwnerExp + p.commanderExp;
+              const nextLevel = calculateLevelProgress(nextTotalExp).level;
+              if (!currentlyLiked && nextLevel > prevOwnerLevel) {
+                const rankName = calculateLevelProgress(nextTotalExp).rank.name;
                 setDemoNotifications((notifs) => [
                   {
-                    id: `demo_ntf_lvl_${Date.now()}`,
+                    id: `demo_ntf_lvl_own_${Date.now()}`,
                     recipientUid: p.uid,
                     actorUid: currentProfile.uid,
                     actorUsername: currentProfile.username,
@@ -873,15 +881,36 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
                   ...notifs,
                 ]);
               }
-              return { ...p, ownerExp: nextExp };
+              return { ...p, ownerExp: nextOwnerExp };
             }
             if (p.uid === command.commanderUid) {
+              const nextCommanderExp = Math.max(
+                0,
+                p.commanderExp + (currentlyLiked ? -EXP_PER_LIKE_COMMANDER : EXP_PER_LIKE_COMMANDER)
+              );
+              const nextTotalExp = p.ownerExp + nextCommanderExp;
+              const nextLevel = calculateLevelProgress(nextTotalExp).level;
+              if (!currentlyLiked && nextLevel > prevCommanderLevel) {
+                const rankName = calculateLevelProgress(nextTotalExp).rank.name;
+                setDemoNotifications((notifs) => [
+                  {
+                    id: `demo_ntf_lvl_cmd_${Date.now()}`,
+                    recipientUid: p.uid,
+                    actorUid: currentProfile.uid,
+                    actorUsername: currentProfile.username,
+                    type: 'level_up',
+                    commandId: command.id,
+                    commandText: command.text,
+                    message: `Level Up! You reached Lv.${nextLevel} (${rankName}) from Commander EXP.`,
+                    read: false,
+                    createdAt: Date.now(),
+                  },
+                  ...notifs,
+                ]);
+              }
               return {
                 ...p,
-                commanderExp: Math.max(
-                  0,
-                  p.commanderExp + (currentlyLiked ? -EXP_PER_LIKE_COMMANDER : EXP_PER_LIKE_COMMANDER)
-                ),
+                commanderExp: nextCommanderExp,
               };
             }
             return p;
@@ -935,6 +964,20 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
           return p;
         })
       );
+
+      setLiveProfile((prev) => {
+        if (!prev) return prev;
+        if (prev.uid === command.commanderUid && prev.uid !== command.ownerUid) {
+          return {
+            ...prev,
+            commanderExp: Math.max(
+              0,
+              prev.commanderExp + (result.liked ? EXP_PER_LIKE_COMMANDER : -EXP_PER_LIKE_COMMANDER)
+            ),
+          };
+        }
+        return prev;
+      });
 
       if (result.liked) {
         showToast(`Liked! +${EXP_PER_LIKE_OWNER} Owner EXP · +${EXP_PER_LIKE_COMMANDER} Commander EXP`, 'success');

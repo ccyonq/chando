@@ -6,14 +6,14 @@ import { generateShareCardDataUrl } from '../utils/shareCardGenerator';
 interface ShareCardModalProps {
   command: ChandoCommand;
   ownerDisplayName: string;
-  ownerExp: number;
+  profileExp: number;
   onClose: () => void;
 }
 
 export function ShareCardModal({
   command,
   ownerDisplayName,
-  ownerExp,
+  profileExp,
   onClose,
 }: ShareCardModalProps) {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function ShareCardModal({
     setBusy(true);
     setError(null);
 
-    generateShareCardDataUrl({ command, ownerDisplayName, ownerExp })
+    generateShareCardDataUrl({ command, ownerDisplayName, profileExp })
       .then((url) => {
         if (!cancelled) {
           setDataUrl(url);
@@ -42,7 +42,7 @@ export function ShareCardModal({
     return () => {
       cancelled = true;
     };
-  }, [command, ownerDisplayName, ownerExp]);
+  }, [command, ownerDisplayName, profileExp]);
 
   const handleDownload = () => {
     if (!dataUrl) return;

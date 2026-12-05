@@ -1,8 +1,8 @@
 import { Award, Crown, Flame, ShieldCheck, Star, Zap } from 'lucide-react';
 import { calculateLevelProgress, isTopCommander } from '../utils/gamification';
 
-export function RankBadge({ ownerExp }: { ownerExp: number }) {
-  const { level, rank } = calculateLevelProgress(ownerExp);
+export function RankBadge({ exp }: { exp: number }) {
+  const { level, rank } = calculateLevelProgress(exp);
 
   const Icon =
     level >= 50
@@ -19,7 +19,7 @@ export function RankBadge({ ownerExp }: { ownerExp: number }) {
     <span
       className="inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0"
       style={{ color: rank.accentHex }}
-      title={`Level ${level} · ${rank.name} (${ownerExp} Owner EXP)`}
+      title={`Level ${level} · ${rank.name} (${exp} EXP)`}
     >
       <Icon className="w-3.5 h-3.5 shrink-0" />
       <span className="font-mono tabular-nums">Lv.{level}</span>
