@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Play, Search } from 'lucide-react';
+import { ArrowRight, Loader2, Search } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ChandoCommand } from '../types/chando';
@@ -10,20 +10,25 @@ import { OfficialBadge, RankBadge } from '../components/RankBadge';
 import { CommandCard } from '../components/CommandCard';
 import { ShareCardModal } from '../components/ShareCardModal';
 
+type DiscoverFeedTab = 'for_you' | 'following';
+
 export function DiscoverPage() {
   const {
     profiles,
     commands,
     currentProfile,
     likedCommandIds,
+    followingIds,
+    followingFeedLoading,
     openAuthModal,
-    enterDemoMode,
+    refreshFollowingFeed,
     toggleLikeCommand,
   } = useChando();
 
   const { t } = useLanguage();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
+  const [timelineTab, setTimelineTab] = useState<DiscoverFeedTab>('for_you');
   const [shareCommand, setShareCommand] = useState<ChandoCommand | null>(null);
 
   const completedFeed = useMemo(
@@ -32,6 +37,11 @@ export function DiscoverPage() {
         .filter((c) => c.status === 'completed' && Boolean(c.proofImageUrl))
         .sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt)),
     [commands]
+  );
+
+  const followingFeed = useMemo(
+    () => completedFeed.filter((c) => followingIds.has(c.ownerUid)),
+    [completedFeed, followingIds]
   );
 
   const shareOwner = useMemo(() => {
@@ -46,6 +56,15 @@ export function DiscoverPage() {
     setSearchTerm('');
     navigate(`/${cleaned}`);
   };
+
+  const handleSwitchTab = (tab: DiscoverFeedTab) => {
+    setTimelineTab(tab);
+    if (tab === 'following' && currentProfile && followingIds.size > 0) {
+      refreshFollowingFeed();
+    }
+  };
+
+  const activeFeed = timelineTab === 'for_you' ? completedFeed : followingFeed;
 
   return (
     <div>
@@ -74,24 +93,14 @@ export function DiscoverPage() {
               <ArrowRight className="w-4 h-4" />
             </Link>
           ) : (
-            <>
-              <button
-                type="button"
-                onClick={openAuthModal}
-                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm inline-flex items-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap"
-              >
-                {t.claimHandle}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => enterDemoMode('demo_pleng')}
-                className="min-h-[44px] px-4 py-2.5 rounded-full border border-[#2F3336] bg-[#0D0F12] text-[#E7E9EA] font-medium text-sm inline-flex items-center gap-2 hover:border-[#71767B] transition-colors whitespace-nowrap"
-              >
-                <Play className="w-3.5 h-3.5 text-[#D4FF2A]" />
-                {t.trySandbox}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm inline-flex items-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap"
+            >
+              {t.claimHandle}
+              <ArrowRight className="w-4 h-4" />
+            </button>
           )}
         </div>
 
@@ -112,69 +121,129 @@ export function DiscoverPage() {
       </section>
 
       {/* Featured Profiles Strip */}
-      <section className="px-4 py-4 border-b border-[#2F3336] space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
-            {t.featuredDoers}
-          </h2>
-          <span className="text-xs text-[#71767B] font-mono tabular-nums">
-            {profiles.length} {t.activeCountSuffix}
-          </span>
-        </div>
+      {profiles.length > 0 && (
+        <section className="px-4 py-4 border-b border-[#2F3336] space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
+              {t.featuredDoers}
+            </h2>
+            <span className="text-xs text-[#71767B] font-mono tabular-nums">
+              {profiles.length} {t.activeCountSuffix}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {profiles.slice(0, 4).map((p) => {
-            const rate = calculateAcceptanceRate(p.acceptedCount, p.declinedCount);
-            return (
-              <Link
-                key={p.uid}
-                to={`/${p.username}`}
-                className="p-3.5 rounded-2xl border border-[#2F3336] bg-[#0D0F12] hover:border-[#71767B] transition-colors flex flex-col justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Avatar src={p.avatarUrl} name={p.displayName} size="md" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#E7E9EA] truncate flex items-center gap-1">
-                      <span className="truncate">{p.displayName}</span>
-                      <OfficialBadge username={p.username} size="sm" />
-                    </p>
-                    <p className="text-xs text-[#71767B] font-mono truncate">
-                      @{p.username}
-                    </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {profiles.slice(0, 4).map((p) => {
+              const rate = calculateAcceptanceRate(p.acceptedCount, p.declinedCount);
+              return (
+                <Link
+                  key={p.uid}
+                  to={`/${p.username}`}
+                  className="p-3.5 rounded-2xl border border-[#2F3336] bg-[#0D0F12] hover:border-[#71767B] transition-colors flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar src={p.avatarUrl} name={p.displayName} size="md" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#E7E9EA] truncate flex items-center gap-1">
+                        <span className="truncate">{p.displayName}</span>
+                        <OfficialBadge username={p.username} size="sm" />
+                      </p>
+                      <p className="text-xs text-[#71767B] font-mono truncate">
+                        @{p.username}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                <p className="text-xs text-[#E7E9EA]/85 line-clamp-2 leading-relaxed">
-                  {p.bio || t.readyForCommands}
-                </p>
+                  <p className="text-xs text-[#E7E9EA]/85 line-clamp-2 leading-relaxed">
+                    {p.bio || t.readyForCommands}
+                  </p>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#2F3336]/70">
-                  <RankBadge exp={getTotalProfileExp(p)} />
-                  <span className="text-[11px] text-[#71767B] font-mono tabular-nums">
-                    {p.completedCount} {t.doneLabel}{rate !== null ? ` · ${rate}%` : ''}
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#2F3336]/70">
+                    <RankBadge exp={getTotalProfileExp(p)} />
+                    <span className="text-[11px] text-[#71767B] font-mono tabular-nums">
+                      {p.completedCount} {t.doneLabel}{rate !== null ? ` · ${rate}%` : ''}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
-      {/* Live Completed Proofs Feed */}
+      {/* Discovery Timeline Tabs: For You & Following */}
+      <div
+        role="tablist"
+        aria-label="Discovery timeline tabs"
+        className="grid grid-cols-2 border-b border-[#2F3336] sticky top-[52px] lg:top-0 z-20 bg-black/95 backdrop-blur-md"
+      >
+        {(
+          [
+            { id: 'for_you', label: t.discoverForYou },
+            { id: 'following', label: t.discoverFollowing },
+          ] as const
+        ).map((tab) => {
+          const active = timelineTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => handleSwitchTab(tab.id)}
+              className={`relative min-h-[48px] px-3 flex items-center justify-center text-sm transition-colors whitespace-nowrap ${
+                active
+                  ? 'font-bold text-[#E7E9EA]'
+                  : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {active && (
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-16 h-[3px] rounded-full bg-[#D4FF2A]" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Photo Proofs Timeline */}
       <section>
         <div className="px-4 py-3 border-b border-[#2F3336] flex items-center justify-between">
           <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
-            {t.latestPhotoProofs}
+            {timelineTab === 'for_you' ? t.latestPhotoProofs : t.discoverFollowing}
           </h2>
-          <span className="text-xs text-[#71767B]">{t.tapHandleHint}</span>
+          <span className="text-xs text-[#71767B]">
+            {timelineTab === 'for_you' ? t.tapHandleHint : t.followingTimelineHint}
+          </span>
         </div>
 
-        {completedFeed.length === 0 ? (
+        {timelineTab === 'following' && !currentProfile ? (
+          <div className="px-6 py-14 text-center space-y-4">
+            <p className="text-sm text-[#71767B] max-w-xs mx-auto">
+              {t.followingEmptySignIn}
+            </p>
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm"
+            >
+              {t.signIn}
+            </button>
+          </div>
+        ) : timelineTab === 'following' && followingIds.size === 0 ? (
+          <div className="px-6 py-14 text-center text-sm text-[#71767B]">
+            {t.followingEmptyNoFollows}
+          </div>
+        ) : timelineTab === 'following' && followingFeedLoading && activeFeed.length === 0 ? (
+          <div className="px-6 py-14 flex justify-center">
+            <Loader2 className="w-5 h-5 animate-spin text-[#D4FF2A]" />
+          </div>
+        ) : activeFeed.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-[#71767B]">
-            {t.noCompletedProofsYet}
+            {timelineTab === 'for_you' ? t.noCompletedProofsYet : t.followingEmptyNoProofs}
           </div>
         ) : (
-          completedFeed.map((cmd) => (
+          activeFeed.map((cmd) => (
             <CommandCard
               key={cmd.id}
               command={cmd}

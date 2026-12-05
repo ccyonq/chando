@@ -8,6 +8,8 @@
 5. **Terminal State Locking**: Once a command reaches `declined`, no further updates are permitted. Once a command reaches `completed`, its `status`, `text`, and `proofImageUrl` are permanently locked (only atomic `likesCount` increments/decrements are allowed).
 6. **Username Uniqueness & Immutability**: Once claimed in `/usernames/{username}`, a username cannot be overwritten by another user.
 7. **Recipient-Only Notifications**: Users can only read, mark read, or delete notifications where `recipientUid == request.auth.uid`.
+8. **Atomic Follow & Self-Follow Prevention**: Users cannot follow themselves (`followerUid != followingUid`), and creating/deleting `/profiles/{uid}/following/{targetUid}` must atomically synchronize `followingCount` and `followersCount`.
+9. **Boundary Tag Allowlist**: `profile.boundaryTags` is strictly bounded to max 3 items and only values from `['noface', 'nonudity', 'noviolence']`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must All Return `PERMISSION_DENIED`)
 1. **Self-Command Bypass**: User `alice` creates `/commands/cmd1` with `{ ownerUid: "alice", commanderUid: "alice", text: "Post to my own feed" }`.

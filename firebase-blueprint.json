@@ -32,7 +32,11 @@
         },
         "hallOfFame": {
           "type": "array",
-          "description": "Up to 3 square showcase or pinned proof image URLs."
+          "description": "Up to 3 pinned completed command proof image URLs."
+        },
+        "boundaryTags": {
+          "type": "array",
+          "description": "Up to 3 boundary tags strictly from ['noface', 'nonudity', 'noviolence']."
         },
         "ownerExp": {
           "type": "number",
@@ -51,7 +55,18 @@
         "declinedCount": {
           "type": "number"
         },
+        "followersCount": {
+          "type": "number"
+        },
+        "followingCount": {
+          "type": "number"
+        },
         "lastExpCommandId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "lastFollowUid": {
           "type": "string",
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]*$"
@@ -80,6 +95,30 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Directed follow relationship from followerUid to followingUid.",
+      "type": "object",
+      "properties": {
+        "followerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "followingUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["followerUid", "followingUid", "createdAt"]
     },
     "UserPrivate": {
       "title": "UserPrivate",
@@ -248,7 +287,7 @@
     },
     "Notification": {
       "title": "Notification",
-      "description": "In-app notification alert for command events and level-ups.",
+      "description": "In-app notification alert for command events, follows, and level-ups.",
       "type": "object",
       "properties": {
         "recipientUid": {
@@ -276,7 +315,8 @@
             "command_accepted",
             "command_declined",
             "proof_uploaded",
-            "level_up"
+            "level_up",
+            "new_follower"
           ]
         },
         "commandId": {
@@ -320,6 +360,10 @@
     "/profiles/{uid}": {
       "schema": { "$ref": "#/entities/Profile" },
       "description": "Public Chando profiles keyed by Auth UID."
+    },
+    "/profiles/{uid}/following/{targetUid}": {
+      "schema": { "$ref": "#/entities/Follow" },
+      "description": "Directed follow subcollection keyed by target profile UID."
     },
     "/users_private/{uid}": {
       "schema": { "$ref": "#/entities/UserPrivate" },

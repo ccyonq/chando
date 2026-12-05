@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Loader2, X } from 'lucide-react';
-import { ChandoProfile } from '../types/chando';
+import { BoundaryTag, ChandoProfile } from '../types/chando';
 import { useLanguage } from '../i18n/LanguageContext';
+import { ALLOWED_BOUNDARY_TAGS } from '../utils/gamification';
 import { compressImageUnder300KB, CompressedImageResult } from '../utils/imageCompressor';
 import { Avatar } from './Avatar';
 
@@ -14,6 +15,7 @@ interface EditProfileModalProps {
     avatarFile?: CompressedImageResult | null;
     avatarUrl: string;
     hallOfFame: string[];
+    boundaryTags: BoundaryTag[];
   }) => Promise<void>;
 }
 
@@ -21,10 +23,23 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
   const { t } = useLanguage();
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
+  const [boundaryTags, setBoundaryTags] = useState<BoundaryTag[]>(profile.boundaryTags ?? []);
   const [avatarFile, setAvatarFile] = useState<CompressedImageResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const toggleBoundaryTag = (tag: BoundaryTag) => {
+    setBoundaryTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+    );
+  };
+
+  const getTagLabel = (tag: BoundaryTag) => {
+    if (tag === 'noface') return t.tag_noface;
+    if (tag === 'nonudity') return t.tag_nonudity;
+    return t.tag_noviolence;
+  };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -50,6 +65,7 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
         avatarFile,
         avatarUrl: profile.avatarUrl,
         hallOfFame: profile.hallOfFame,
+        boundaryTags,
       });
       onClose();
     } catch (err) {
@@ -147,6 +163,38 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
               onChange={(e) => setBio(e.target.value)}
               className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
             />
+          </div>
+
+          {/* Allowlisted Boundary Tags (#noface, #nonudity, #noviolence) */}
+          <div className="space-y-2">
+            <div>
+              <span className="block text-xs font-medium text-[#71767B]">
+                {t.boundariesLabel}
+              </span>
+              <p className="text-[11px] text-[#71767B]/80 mt-0.5">
+                {t.boundariesHint}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {ALLOWED_BOUNDARY_TAGS.map((tag) => {
+                const active = boundaryTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleBoundaryTag(tag)}
+                    aria-pressed={active}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-mono transition-colors ${
+                      active
+                        ? 'border-[#D4FF2A] bg-[#D4FF2A]/15 text-[#D4FF2A] font-semibold'
+                        : 'border-[#2F3336] bg-black text-[#71767B] hover:text-[#E7E9EA]'
+                    }`}
+                  >
+                    {getTagLabel(tag)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {error && <p className="text-xs text-[#F4212E]">{error}</p>}

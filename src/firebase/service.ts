@@ -17,6 +17,7 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from './config';
 import { handleFirestoreError, OperationType } from './errors';
 import {
+  BoundaryTag,
   ChandoCommand,
   ChandoNotification,
   ChandoProfile,
@@ -28,6 +29,7 @@ import {
   EXP_PER_LIKE_OWNER,
   getTotalProfileExp,
   normalizeUsername,
+  sanitizeBoundaryTags,
 } from '../utils/gamification';
 import { CompressedImageResult } from '../utils/imageCompressor';
 
@@ -52,11 +54,14 @@ function mapProfile(data: Record<string, unknown>, id: string): ChandoProfile {
     bio: typeof data.bio === 'string' ? data.bio : '',
     avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : '',
     hallOfFame: validHof,
+    boundaryTags: sanitizeBoundaryTags(data.boundaryTags),
     ownerExp: typeof data.ownerExp === 'number' ? data.ownerExp : 0,
     commanderExp: typeof data.commanderExp === 'number' ? data.commanderExp : 0,
     completedCount: typeof data.completedCount === 'number' ? data.completedCount : 0,
     acceptedCount: typeof data.acceptedCount === 'number' ? data.acceptedCount : 0,
     declinedCount: typeof data.declinedCount === 'number' ? data.declinedCount : 0,
+    followersCount: typeof data.followersCount === 'number' ? data.followersCount : 0,
+    followingCount: typeof data.followingCount === 'number' ? data.followingCount : 0,
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
   };
@@ -123,12 +128,14 @@ export async function claimProfileAtomic(params: {
   displayName: string;
   bio: string;
   avatarUrl: string;
+  boundaryTags?: BoundaryTag[];
 }): Promise<ChandoProfile> {
   if (!db) throw new Error('Firestore is not configured.');
   const username = normalizeUsername(params.username);
   const displayName = params.displayName.trim().slice(0, 50) || username;
   const bio = params.bio.trim().slice(0, 160);
   const avatarUrl = params.avatarUrl.trim().slice(0, 500);
+  const boundaryTags = sanitizeBoundaryTags(params.boundaryTags ?? []);
 
   try {
     const batch = writeBatch(db);
@@ -147,11 +154,14 @@ export async function claimProfileAtomic(params: {
       bio,
       avatarUrl,
       hallOfFame: [],
+      boundaryTags,
       ownerExp: 0,
       commanderExp: 0,
       completedCount: 0,
       acceptedCount: 0,
       declinedCount: 0,
+      followersCount: 0,
+      followingCount: 0,
       createdAt: now,
       updatedAt: now,
     });
@@ -174,11 +184,14 @@ export async function claimProfileAtomic(params: {
     bio,
     avatarUrl,
     hallOfFame: [],
+    boundaryTags,
     ownerExp: 0,
     commanderExp: 0,
     completedCount: 0,
     acceptedCount: 0,
     declinedCount: 0,
+    followersCount: 0,
+    followingCount: 0,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -235,6 +248,7 @@ export async function updateOwnerProfile(
     bio: string;
     avatarUrl: string;
     hallOfFame: string[];
+    boundaryTags: BoundaryTag[];
   }
 ): Promise<void> {
   if (!db) return;
@@ -245,6 +259,7 @@ export async function updateOwnerProfile(
       bio: updates.bio.trim().slice(0, 160),
       avatarUrl: updates.avatarUrl.trim().slice(0, 500),
       hallOfFame: updates.hallOfFame.slice(0, 3),
+      boundaryTags: sanitizeBoundaryTags(updates.boundaryTags),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -270,7 +285,25 @@ export async function fetchProfileCommands(ownerUid: string): Promise<ChandoComm
   }
 }
 
-export async function fetchRecentCompletedCommands(maxResults: number = 20): Promise<ChandoCommand[]> {
+export async function fetchCommandsByCommander(commanderUid: string): Promise<ChandoCommand[]> {
+  if (!db) return [];
+  const path = 'commands';
+  try {
+    const q = query(
+      collection(db, path),
+      where('commanderUid', '==', commanderUid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapCommand(d.data(), d.id))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchRecentCompletedCommands(maxResults: number = 25): Promise<ChandoCommand[]> {
   if (!db) return [];
   const path = 'commands';
   try {
@@ -285,6 +318,147 @@ export async function fetchRecentCompletedCommands(maxResults: number = 20): Pro
       .sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchFollowingIds(uid: string): Promise<string[]> {
+  if (!db || !uid) return [];
+  const path = `profiles/${uid}/following`;
+  try {
+    const q = query(
+      collection(db, 'profiles', uid, 'following'),
+      where('followerUid', '==', uid),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => String(d.data().followingUid ?? d.id))
+      .filter(Boolean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchFollowingCompletedCommands(
+  followingUids: string[]
+): Promise<ChandoCommand[]> {
+  if (!db || followingUids.length === 0) return [];
+  const uniqueUids = Array.from(new Set(followingUids)).slice(0, 15);
+  const perCreator = await Promise.all(
+    uniqueUids.map(async (uid) => {
+      try {
+        return await fetchProfileCommands(uid);
+      } catch {
+        return [];
+      }
+    })
+  );
+
+  const merged = new Map<string, ChandoCommand>();
+  for (const list of perCreator) {
+    for (const cmd of list) {
+      if (cmd.status === 'completed' && cmd.proofImageUrl) {
+        merged.set(cmd.id, cmd);
+      }
+    }
+  }
+
+  return Array.from(merged.values()).sort(
+    (a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt)
+  );
+}
+
+export async function toggleFollowProfileAtomic(params: {
+  follower: ChandoProfile;
+  target: ChandoProfile;
+}): Promise<{
+  following: boolean;
+  followerFollowingCount: number;
+  targetFollowersCount: number;
+}> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const { follower, target } = params;
+  if (follower.uid === target.uid) {
+    throw new Error('You cannot follow yourself.');
+  }
+
+  const followDocRef = doc(db, 'profiles', follower.uid, 'following', target.uid);
+  const followerRef = doc(db, 'profiles', follower.uid);
+  const targetRef = doc(db, 'profiles', target.uid);
+
+  try {
+    const [followSnap, followerProfile, targetProfile] = await Promise.all([
+      getDoc(followDocRef),
+      fetchProfileByUid(follower.uid),
+      fetchProfileByUid(target.uid),
+    ]);
+
+    if (!followerProfile || !targetProfile) {
+      throw new Error('Could not resolve profile.');
+    }
+
+    const serverFollowing = followSnap.exists();
+    const now = serverTimestamp();
+
+    const nextFollowerFollowingCount = serverFollowing
+      ? Math.max(0, followerProfile.followingCount - 1)
+      : followerProfile.followingCount + 1;
+
+    const nextTargetFollowersCount = serverFollowing
+      ? Math.max(0, targetProfile.followersCount - 1)
+      : targetProfile.followersCount + 1;
+
+    const batch = writeBatch(db);
+
+    if (serverFollowing) {
+      batch.delete(followDocRef);
+    } else {
+      batch.set(followDocRef, {
+        followerUid: follower.uid,
+        followingUid: target.uid,
+        createdAt: now,
+      });
+    }
+
+    batch.update(followerRef, {
+      followingCount: nextFollowerFollowingCount,
+      lastFollowUid: target.uid,
+      updatedAt: now,
+    });
+
+    batch.update(targetRef, {
+      followersCount: nextTargetFollowersCount,
+      lastFollowUid: follower.uid,
+      updatedAt: now,
+    });
+
+    if (!serverFollowing) {
+      const notifId = generateId('ntf');
+      batch.set(doc(db, 'notifications', notifId), {
+        recipientUid: target.uid,
+        actorUid: follower.uid,
+        actorUsername: follower.username,
+        type: 'new_follower',
+        commandId: `follow_${follower.uid}`.slice(0, 128),
+        commandText: 'Started following you',
+        message: `@${follower.username} started following you.`,
+        read: false,
+        createdAt: now,
+      });
+    }
+
+    await batch.commit();
+    return {
+      following: !serverFollowing,
+      followerFollowingCount: nextFollowerFollowingCount,
+      targetFollowersCount: nextTargetFollowersCount,
+    };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `profiles/${follower.uid}/following/${target.uid}`
+    );
   }
 }
 
@@ -447,7 +621,6 @@ export async function silentTrashCommand(commandId: string): Promise<void> {
   if (!db) throw new Error('Firestore is not configured.');
   const path = `commands/${commandId}`;
   try {
-    // Silent Trash: permanently removes the command with zero notification and zero trace
     await deleteDoc(doc(db, 'commands', commandId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -538,7 +711,6 @@ export async function fetchUserLikedCommandIds(
 export async function toggleLikeCommandAtomic(params: {
   command: ChandoCommand;
   liker: ChandoProfile;
-  currentlyLiked: boolean;
 }): Promise<{ liked: boolean; likesCount: number; ownerLeveledUpTo?: number }> {
   if (!db) throw new Error('Firestore is not configured.');
   const { command, liker } = params;

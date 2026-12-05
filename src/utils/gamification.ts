@@ -1,4 +1,23 @@
-import { ChandoProfile, LevelProgress, RankTier } from '../types/chando';
+import { BoundaryTag, ChandoProfile, LevelProgress, RankTier } from '../types/chando';
+
+export const ALLOWED_BOUNDARY_TAGS: readonly BoundaryTag[] = [
+  'noface',
+  'nonudity',
+  'noviolence',
+] as const;
+
+export function sanitizeBoundaryTags(raw: unknown): BoundaryTag[] {
+  if (!Array.isArray(raw)) return [];
+  const allowed = new Set<string>(ALLOWED_BOUNDARY_TAGS);
+  const result: BoundaryTag[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && allowed.has(item) && !result.includes(item as BoundaryTag)) {
+      result.push(item as BoundaryTag);
+    }
+    if (result.length >= 3) break;
+  }
+  return result;
+}
 
 export const EXP_PER_LIKE_OWNER = 10;
 export const EXP_PER_LIKE_COMMANDER = 5;

@@ -63,6 +63,12 @@ service cloud.firestore {
         (items.size() < 3 || isValidRequiredUrl(items[2]));
     }
 
+    function isValidBoundaryTags(tags) {
+      return tags is list &&
+        tags.size() <= 3 &&
+        tags.hasOnly(['noface', 'nonudity', 'noviolence']);
+    }
+
     function isValidProfile(data, uid) {
       return data.keys().hasAll([
           'uid',
@@ -86,12 +92,16 @@ service cloud.firestore {
           'bio',
           'avatarUrl',
           'hallOfFame',
+          'boundaryTags',
           'ownerExp',
           'commanderExp',
           'completedCount',
           'acceptedCount',
           'declinedCount',
+          'followersCount',
+          'followingCount',
           'lastExpCommandId',
+          'lastFollowUid',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -105,6 +115,7 @@ service cloud.firestore {
         data.bio.size() <= 160 &&
         isValidOptionalUrl(data.avatarUrl) &&
         isValidHallOfFame(data.hallOfFame) &&
+        (!('boundaryTags' in data) || isValidBoundaryTags(data.boundaryTags)) &&
         data.ownerExp is int &&
         data.ownerExp >= 0 &&
         data.commanderExp is int &&
@@ -115,9 +126,24 @@ service cloud.firestore {
         data.acceptedCount >= 0 &&
         data.declinedCount is int &&
         data.declinedCount >= 0 &&
+        (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+        (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
         (!('lastExpCommandId' in data) || (data.lastExpCommandId is string && data.lastExpCommandId.size() <= 128 && data.lastExpCommandId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('lastFollowUid' in data) || (data.lastFollowUid is string && data.lastFollowUid.size() <= 128 && data.lastFollowUid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidFollow(data, followerUid, followingUid) {
+      return data.keys().hasAll(['followerUid', 'followingUid', 'createdAt']) &&
+        data.keys().hasOnly(['followerUid', 'followingUid', 'createdAt']) &&
+        isValidId(data.followerUid) &&
+        data.followerUid == followerUid &&
+        data.followerUid == request.auth.uid &&
+        isValidId(data.followingUid) &&
+        data.followingUid == followingUid &&
+        data.followingUid != data.followerUid &&
+        data.createdAt is timestamp;
     }
 
     function isValidUserPrivate(data, uid) {
@@ -237,7 +263,7 @@ service cloud.firestore {
         isValidId(data.recipientUid) &&
         isValidId(data.actorUid) &&
         isValidUsername(data.actorUsername) &&
-        data.type in ['new_command', 'command_accepted', 'command_declined', 'proof_uploaded', 'level_up'] &&
+        data.type in ['new_command', 'command_accepted', 'command_declined', 'proof_uploaded', 'level_up', 'new_follower'] &&
         isValidId(data.commandId) &&
         data.commandText is string &&
         data.commandText.size() >= 1 &&
@@ -250,7 +276,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 1. Public Profiles (Zero PII) + Atomic Anti-EXP-Manipulation Gates
+    // 1. Public Profiles (Zero PII) + Atomic Anti-EXP & Follow Gates
     // =========================================================================
     match /profiles/{uid} {
       allow get: if isValidId(uid);
@@ -264,6 +290,8 @@ service cloud.firestore {
         incoming().completedCount == 0 &&
         incoming().acceptedCount == 0 &&
         incoming().declinedCount == 0 &&
+        (!('followersCount' in incoming()) || incoming().followersCount == 0) &&
+        (!('followingCount' in incoming()) || incoming().followingCount == 0) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         existsAfter(/databases/$(database)/documents/usernames/$(incoming().username)) &&
@@ -276,7 +304,7 @@ service cloud.firestore {
         incoming().username == existing().username &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Action 1: Owner updates profile identity / bio / tags / Hall of Fame
+          // Action 1: Owner updates profile identity / bio / Hall of Fame / allowed boundary tags
           (
             isOwner(uid) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -284,6 +312,7 @@ service cloud.firestore {
               'bio',
               'avatarUrl',
               'hallOfFame',
+              'boundaryTags',
               'updatedAt'
             ])
           ) ||
@@ -367,10 +396,81 @@ service cloud.firestore {
             get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.commanderUid == uid &&
             get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid != request.auth.uid &&
             get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+          ) ||
+          // Action 9: Atomic +1 followingCount when owner follows targetUid
+          (
+            isOwner(uid) &&
+            'lastFollowUid' in incoming() &&
+            isValidId(incoming().lastFollowUid) &&
+            incoming().lastFollowUid != uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['followingCount', 'lastFollowUid', 'updatedAt']) &&
+            ((!('followingCount' in existing()) && incoming().followingCount == 1) || ('followingCount' in existing() && incoming().followingCount == existing().followingCount + 1)) &&
+            !exists(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid)) &&
+            existsAfter(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid))
+          ) ||
+          // Action 10: Atomic -1 followingCount when owner unfollows targetUid
+          (
+            isOwner(uid) &&
+            'lastFollowUid' in incoming() &&
+            isValidId(incoming().lastFollowUid) &&
+            incoming().lastFollowUid != uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['followingCount', 'lastFollowUid', 'updatedAt']) &&
+            ('followingCount' in existing() && existing().followingCount >= 1 && incoming().followingCount == existing().followingCount - 1) &&
+            exists(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid)) &&
+            !existsAfter(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid))
+          ) ||
+          // Action 11: Atomic +1 followersCount on target profile when follower creates follow doc
+          (
+            request.auth.uid != uid &&
+            'lastFollowUid' in incoming() &&
+            isValidId(incoming().lastFollowUid) &&
+            incoming().lastFollowUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'lastFollowUid', 'updatedAt']) &&
+            ((!('followersCount' in existing()) && incoming().followersCount == 1) || ('followersCount' in existing() && incoming().followersCount == existing().followersCount + 1)) &&
+            !exists(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid)) &&
+            existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid))
+          ) ||
+          // Action 12: Atomic -1 followersCount on target profile when follower deletes follow doc
+          (
+            request.auth.uid != uid &&
+            'lastFollowUid' in incoming() &&
+            isValidId(incoming().lastFollowUid) &&
+            incoming().lastFollowUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'lastFollowUid', 'updatedAt']) &&
+            ('followersCount' in existing() && existing().followersCount >= 1 && incoming().followersCount == existing().followersCount - 1) &&
+            exists(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid)) &&
+            !existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid))
           )
         );
 
       allow delete: if false;
+
+      // =======================================================================
+      // Following Subcollection (Master Gate + Atomic Counter Sync)
+      // =======================================================================
+      match /following/{targetUid} {
+        allow get: if isValidId(uid) && isValidId(targetUid) && isSignedIn() && (request.auth.uid == uid || request.auth.uid == targetUid);
+        allow list: if isSignedIn() && resource.data.followerUid == request.auth.uid && request.auth.uid == uid;
+
+        allow create: if isOwner(uid) &&
+          isValidId(uid) &&
+          isValidId(targetUid) &&
+          uid != targetUid &&
+          isValidFollow(incoming(), uid, targetUid) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/profiles/$(uid)) &&
+          exists(/databases/$(database)/documents/profiles/$(targetUid)) &&
+          getAfter(/databases/$(database)/documents/profiles/$(uid)).data.lastFollowUid == targetUid &&
+          getAfter(/databases/$(database)/documents/profiles/$(targetUid)).data.lastFollowUid == uid;
+
+        allow update: if false;
+
+        allow delete: if isOwner(uid) &&
+          isValidId(uid) &&
+          isValidId(targetUid) &&
+          getAfter(/databases/$(database)/documents/profiles/$(uid)).data.lastFollowUid == targetUid &&
+          getAfter(/databases/$(database)/documents/profiles/$(targetUid)).data.lastFollowUid == uid;
+      }
     }
 
     // =========================================================================
@@ -414,7 +514,8 @@ service cloud.firestore {
 
       allow list: if request.query.limit <= 60 && (
         resource.data.status in ['pending', 'in_progress', 'completed', 'declined'] ||
-        resource.data.ownerUid != ''
+        resource.data.ownerUid is string ||
+        resource.data.commanderUid is string
       );
 
       allow create: if isVerifiedSignedIn() &&

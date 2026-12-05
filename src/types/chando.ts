@@ -1,11 +1,14 @@
 export type CommandStatus = 'pending' | 'in_progress' | 'completed' | 'declined';
 
+export type BoundaryTag = 'noface' | 'nonudity' | 'noviolence';
+
 export type NotificationType =
   | 'new_command'
   | 'command_accepted'
   | 'command_declined'
   | 'proof_uploaded'
-  | 'level_up';
+  | 'level_up'
+  | 'new_follower';
 
 export interface ChandoProfile {
   uid: string;
@@ -14,14 +17,16 @@ export interface ChandoProfile {
   bio: string;
   avatarUrl: string;
   hallOfFame: string[];
+  boundaryTags: BoundaryTag[];
   ownerExp: number;
   commanderExp: number;
   completedCount: number;
   acceptedCount: number;
   declinedCount: number;
+  followersCount: number;
+  followingCount: number;
   createdAt: number;
   updatedAt: number;
-  isDemo?: boolean;
 }
 
 export interface ChandoCommand {
@@ -42,7 +47,6 @@ export interface ChandoCommand {
   completedAt: number | null;
   createdAt: number;
   updatedAt: number;
-  isDemo?: boolean;
 }
 
 export interface ChandoNotification {

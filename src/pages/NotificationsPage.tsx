@@ -6,6 +6,7 @@ import {
   CheckCheck,
   MessageSquarePlus,
   Trophy,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
@@ -26,6 +27,8 @@ function NotificationIcon({ type }: { type: NotificationType }) {
       return <Camera className="w-4 h-4 text-[#D4FF2A]" />;
     case 'level_up':
       return <Trophy className="w-4 h-4 text-amber-400" />;
+    case 'new_follower':
+      return <UserPlus className="w-4 h-4 text-[#D4FF2A]" />;
   }
 }
 
@@ -58,7 +61,7 @@ export function NotificationsPage() {
           onClick={openAuthModal}
           className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm"
         >
-          {t.signInTrySandbox}
+          {t.signIn}
         </button>
       </div>
     );
@@ -115,9 +118,11 @@ export function NotificationsPage() {
                     {formatRelativeTime(ntf.createdAt)}
                   </span>
                 </div>
-                <p className="text-xs text-[#71767B] line-clamp-2">
-                  “{ntf.commandText}”
-                </p>
+                {ntf.type !== 'new_follower' && ntf.commandText && (
+                  <p className="text-xs text-[#71767B] line-clamp-2">
+                    “{ntf.commandText}”
+                  </p>
+                )}
                 <div className="pt-1 flex items-center gap-3 text-xs">
                   <Link
                     to={`/${ntf.actorUsername}`}

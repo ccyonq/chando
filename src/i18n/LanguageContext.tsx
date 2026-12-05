@@ -33,9 +33,6 @@ const translations = {
     rule3Title: '03. 48-hour clock.',
     rule3Body: 'Click Will Do to lock in a dare and beat the live countdown.',
     activeDoers: 'Active Doers',
-    sandboxSwitcher: 'Sandbox Switcher',
-    sandboxShort: 'Sandbox:',
-    liveLabel: 'Live',
     langToggleLabel: 'ไทย',
 
     // Discover
@@ -43,16 +40,23 @@ const translations = {
     heroSubtitle:
       'CHANDO (ฉัน + Do) flips social feeds upside down: profile owners cannot post text updates—only prove they did what followers commanded.',
     openProfilePrefix: 'Open @',
-    trySandbox: 'Try Sandbox',
     searchProfilePlaceholder: 'Open any profile by @username…',
     featuredDoers: 'Featured Doers',
     activeCountSuffix: 'active',
     readyForCommands: 'Ready for visitor commands.',
     doneLabel: 'done',
+    discoverForYou: 'For You',
+    discoverFollowing: 'Following',
     latestPhotoProofs: 'Latest Photo Proofs',
+    followingTimelineHint: 'Proofs from creators you follow',
     tapHandleHint: 'Tap a handle to send a dare',
     noCompletedProofsYet:
       'No completed proofs yet. Claim your handle and share your profile link!',
+    followingEmptySignIn: 'Sign in to view completed photo proofs from creators you follow.',
+    followingEmptyNoFollows:
+      'You are not following anyone yet. Open any creator profile and tap Follow!',
+    followingEmptyNoProofs:
+      'No completed photo proofs from the creators you follow yet.',
 
     // Profile
     loadingProfile: 'Loading @',
@@ -63,8 +67,12 @@ const translations = {
     claimTargetPrefix: 'Claim @',
     completedProofsCount: 'completed proofs',
     editProfile: 'Edit Profile',
+    follow: 'Follow',
+    followingBtn: 'Following',
     share: 'Share',
     copied: 'Copied',
+    followersStat: 'Followers',
+    followingStat: 'Following',
     completedStat: 'Completed',
     acceptanceRateStat: 'Acceptance Rate',
     levelPrefix: 'Level',
@@ -78,11 +86,12 @@ const translations = {
     commandPlaceholderSuffix: ' to do something creative…',
     postingAsPrefix: 'Posting as @',
     postingAsSuffix: ' (+5 EXP per like)',
-    signInToPost: 'Sign in or try Sandbox Mode to post',
+    signInToPost: 'Sign in to post a command',
     sendCommand: 'Send Command',
     tabCompleted: 'Completed',
     tabInProgress: 'In Progress',
     tabPending: 'Pending',
+    tabCommanded: 'Commanded',
     emptyCompleted:
       'No completed proofs yet. Accept a pending dare and upload a photo to get started!',
     emptyInProgress: 'No dares currently on the 48-hour clock.',
@@ -90,8 +99,19 @@ const translations = {
       'Your queue is clear. Share your profile link to collect new dares!',
     emptyPendingVisitorPrefix: 'No pending commands waiting for @',
     emptyPendingVisitorSuffix: '. Be the first to send one above!',
+    emptyCommandedOwner:
+      'You have not commanded anyone yet. Visit another creator profile to send a dare!',
+    emptyCommandedVisitorPrefix: '@',
+    emptyCommandedVisitorSuffix: ' has not commanded anyone else yet.',
     declinedHeader: "Declined Dares (Won't Do)",
     pinHelpToast: 'Tap Pin on any completed proof below.',
+
+    // Boundary Tags
+    boundariesLabel: 'Boundaries',
+    boundariesHint: 'Choose which limits apply to dares sent to your profile',
+    tag_noface: '#noface',
+    tag_nonudity: '#nonudity',
+    tag_noviolence: '#noviolence',
 
     // Hall of Fame & Lightbox
     hallOfFame: 'Hall of Fame',
@@ -120,6 +140,7 @@ const translations = {
     declinedInlineSuffix: " declined this dare (Won't Do)",
     windowExpired: '48h window expired',
     timeLeftSuffix: 'left',
+    topCommander: 'Top Commander',
 
     // Share Card Modal
     storyShareCard: 'Story Share Card',
@@ -132,10 +153,9 @@ const translations = {
     markAllRead: 'Mark all read',
     signInAlertsTitle: 'Sign in to view alerts',
     signInAlertsDesc:
-      'Get notified whenever someone sends you a command, accepts your dare, uploads proof, or levels you up.',
-    signInTrySandbox: 'Sign In / Try Sandbox',
+      'Get notified whenever someone sends you a command, accepts your dare, uploads proof, follows you, or levels you up.',
     noAlertsYet:
-      'No alerts yet. Commands, proof uploads, and level-ups will appear here.',
+      'No alerts yet. Commands, follows, proof uploads, and level-ups will appear here.',
     unreadClickDismiss: 'Unread · Click to dismiss',
 
     // Auth Modal
@@ -163,9 +183,6 @@ const translations = {
     createAccountBtn: 'Create Account',
     noAccountLink: "Don't have an account? Create one",
     haveAccountLink: 'Already have an account? Sign in',
-    tryInteractiveSandbox: 'Try Interactive Sandbox Mode',
-    sandboxDesc:
-      'Test both owner & visitor workflows instantly with switchable demo accounts.',
 
     // Edit Profile Modal
     bioLabel: 'Bio',
@@ -174,10 +191,13 @@ const translations = {
 
     // Toasts / Errors
     ownerCantLike: 'Owners cannot like their own proofs (prevents EXP farming).',
-    signInToLike: 'Sign in or try Sandbox Mode to like proofs.',
+    signInToLike: 'Sign in to like proofs.',
+    signInToFollow: 'Sign in to follow creators.',
+    cantFollowSelf: 'You cannot follow yourself.',
     likedToast: 'Liked! +10 Owner EXP · +5 Commander EXP',
     unlikedToast: 'Like removed.',
-    topCommander: 'Top Commander',
+    followedToastPrefix: 'Following @',
+    unfollowedToastPrefix: 'Unfollowed @',
   },
   th: {
     // Nav & Layout
@@ -197,9 +217,6 @@ const translations = {
     rule3Title: '03. นับถอยหลัง 48 ชั่วโมง',
     rule3Body: 'กด "รับทำ" เพื่อเริ่มจับเวลาและส่งรูปพิสูจน์ให้ทันเวลา',
     activeDoers: 'ผู้ท้าทายยอดนิยม',
-    sandboxSwitcher: 'โหมดทดลองเล่น',
-    sandboxShort: 'ทดลอง:',
-    liveLabel: 'โหมดจริง',
     langToggleLabel: 'EN',
 
     // Discover
@@ -207,16 +224,22 @@ const translations = {
     heroSubtitle:
       'CHANDO (ฉัน + Do) พลิกโฉมฟีดโซเชียล: เจ้าของโปรไฟล์โพสต์อัปเดตข้อความเองไม่ได้—ทำได้แค่ลงรูปหลักฐานพิสูจน์ว่าทำตามคำสั่งแล้ว',
     openProfilePrefix: 'เปิด @',
-    trySandbox: 'ทดลองเล่น',
     searchProfilePlaceholder: 'เปิดโปรไฟล์ด้วย @username…',
     featuredDoers: 'โปรไฟล์แนะนำ',
     activeCountSuffix: 'คน',
     readyForCommands: 'พร้อมรับคำสั่งจากผู้เยี่ยมชม',
     doneLabel: 'สำเร็จ',
+    discoverForYou: 'สำหรับคุณ',
+    discoverFollowing: 'กำลังติดตาม',
     latestPhotoProofs: 'รูปหลักฐานล่าสุด',
+    followingTimelineHint: 'รูปหลักฐานจากคนที่คุณติดตาม',
     tapHandleHint: 'แตะที่ชื่อเพื่อส่งคำท้า',
     noCompletedProofsYet:
       'ยังไม่มีรูปหลักฐานที่ทำสำเร็จ จอง @username แล้วแชร์ลิงก์ของคุณเลย!',
+    followingEmptySignIn: 'เข้าสู่ระบบเพื่อดูรูปหลักฐานจากคนที่คุณติดตาม',
+    followingEmptyNoFollows:
+      'คุณยังไม่ได้ติดตามใคร เปิดโปรไฟล์ครีเอเตอร์แล้วกดติดตามได้เลย!',
+    followingEmptyNoProofs: 'ยังไม่มีรูปหลักฐานที่ทำสำเร็จจากคนที่คุณติดตาม',
 
     // Profile
     loadingProfile: 'กำลังโหลด @',
@@ -227,8 +250,12 @@ const translations = {
     claimTargetPrefix: 'จอง @',
     completedProofsCount: 'หลักฐานที่ทำสำเร็จ',
     editProfile: 'แก้ไขโปรไฟล์',
+    follow: 'ติดตาม',
+    followingBtn: 'กำลังติดตาม',
     share: 'แชร์',
     copied: 'คัดลอกแล้ว',
+    followersStat: 'ผู้ติดตาม',
+    followingStat: 'กำลังติดตาม',
     completedStat: 'สำเร็จแล้ว',
     acceptanceRateStat: 'อัตราการรับทำ',
     levelPrefix: 'เลเวล',
@@ -242,11 +269,12 @@ const translations = {
     commandPlaceholderSuffix: ' ให้ทำอะไรสนุกๆ…',
     postingAsPrefix: 'โพสต์ในนาม @',
     postingAsSuffix: ' (+5 EXP ต่อไลก์)',
-    signInToPost: 'เข้าสู่ระบบหรือลองโหมดทดลองเพื่อส่งคำสั่ง',
+    signInToPost: 'เข้าสู่ระบบเพื่อส่งคำสั่ง',
     sendCommand: 'ส่งคำสั่ง',
     tabCompleted: 'สำเร็จแล้ว',
     tabInProgress: 'กำลังทำ',
     tabPending: 'รอดำเนินการ',
+    tabCommanded: 'ที่สั่งคนอื่น',
     emptyCompleted:
       'ยังไม่มีรูปหลักฐานที่ทำสำเร็จ กดรับคำสั่งแล้วอัปโหลดรูปเพื่อเริ่มต้น!',
     emptyInProgress: 'ยังไม่มีคำสั่งที่กำลังนับถอยหลัง 48 ชั่วโมง',
@@ -254,8 +282,19 @@ const translations = {
       'คิวว่างอยู่! แชร์ลิงก์โปรไฟล์ของคุณเพื่อรับคำสั่งใหม่จากเพื่อนๆ',
     emptyPendingVisitorPrefix: 'ยังไม่มีคำสั่งที่รอ @',
     emptyPendingVisitorSuffix: ' ตัดสินใจ ส่งคำสั่งแรกด้านบนได้เลย!',
+    emptyCommandedOwner:
+      'คุณยังไม่ได้สั่งใครเลย ลองเข้าไปที่โปรไฟล์คนอื่นแล้วส่งคำท้าดูสิ!',
+    emptyCommandedVisitorPrefix: '@',
+    emptyCommandedVisitorSuffix: ' ยังไม่ได้สั่งคนอื่นเลย',
     declinedHeader: 'คำสั่งที่ปฏิเสธ (ไม่ทำ)',
     pinHelpToast: 'แตะปุ่ม "ปักหมุด" ที่รูปหลักฐานด้านล่างได้เลย',
+
+    // Boundary Tags
+    boundariesLabel: 'ขอบเขตคำท้า',
+    boundariesHint: 'เลือกข้อจำกัดสำหรับคำสั่งที่ส่งถึงโปรไฟล์ของคุณ',
+    tag_noface: '#ไม่โชว์หน้า',
+    tag_nonudity: '#ไม่โป๊เปลือย',
+    tag_noviolence: '#ไม่รุนแรง',
 
     // Hall of Fame & Lightbox
     hallOfFame: 'หอเกียรติยศ',
@@ -284,6 +323,7 @@ const translations = {
     declinedInlineSuffix: ' ปฏิเสธคำสั่งนี้ (ไม่ทำ)',
     windowExpired: 'หมดเวลา 48 ชม.',
     timeLeftSuffix: 'ที่เหลือ',
+    topCommander: 'นักสั่งตัวท็อป',
 
     // Share Card Modal
     storyShareCard: 'การ์ดสำหรับแชร์สตอรี่',
@@ -296,9 +336,8 @@ const translations = {
     markAllRead: 'อ่านทั้งหมดแล้ว',
     signInAlertsTitle: 'เข้าสู่ระบบเพื่อดูการแจ้งเตือน',
     signInAlertsDesc:
-      'รับการแจ้งเตือนเมื่อมีคนส่งคำสั่ง รับคำท้า อัปโหลดหลักฐาน หรือเลเวลอัป',
-    signInTrySandbox: 'เข้าสู่ระบบ / โหมดทดลอง',
-    noAlertsYet: 'ยังไม่มีการแจ้งเตือน คำสั่ง รูปหลักฐาน และเลเวลอัปจะแสดงที่นี่',
+      'รับการแจ้งเตือนเมื่อมีคนส่งคำสั่ง รับคำท้า อัปโหลดหลักฐาน ติดตามคุณ หรือเลเวลอัป',
+    noAlertsYet: 'ยังไม่มีการแจ้งเตือน คำสั่ง การติดตาม รูปหลักฐาน และเลเวลอัปจะแสดงที่นี่',
     unreadClickDismiss: 'ยังไม่อ่าน · แตะเพื่ออ่านแล้ว',
 
     // Auth Modal
@@ -326,9 +365,6 @@ const translations = {
     createAccountBtn: 'สร้างบัญชี',
     noAccountLink: 'ยังไม่มีบัญชี? สมัครสมาชิก',
     haveAccountLink: 'มีบัญชีอยู่แล้ว? เข้าสู่ระบบ',
-    tryInteractiveSandbox: 'ลองใช้โหมดทดลองเล่น',
-    sandboxDesc:
-      'ทดสอบทั้งมุมมองเจ้าของโปรไฟล์และผู้เยี่ยมชมได้ทันทีด้วยบัญชีตัวอย่าง',
 
     // Edit Profile Modal
     bioLabel: 'ไบโอ',
@@ -337,10 +373,13 @@ const translations = {
 
     // Toasts / Errors
     ownerCantLike: 'เจ้าของโปรไฟล์ไม่สามารถกดไลก์หลักฐานของตัวเองได้',
-    signInToLike: 'เข้าสู่ระบบหรือลองโหมดทดลองเพื่อกดไลก์',
+    signInToLike: 'เข้าสู่ระบบเพื่อกดไลก์',
+    signInToFollow: 'เข้าสู่ระบบเพื่อติดตามครีเอเตอร์',
+    cantFollowSelf: 'ไม่สามารถติดตามตัวเองได้',
     likedToast: 'ถูกใจแล้ว! +10 เจ้าของ · +5 ผู้สั่ง EXP',
     unlikedToast: 'ยกเลิกการถูกใจแล้ว',
-    topCommander: 'นักสั่งตัวท็อป',
+    followedToastPrefix: 'ติดตาม @',
+    unfollowedToastPrefix: 'เลิกติดตาม @',
   },
 } as const;
 

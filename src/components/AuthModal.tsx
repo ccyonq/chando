@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Loader2, Mail, Play, RefreshCw, X } from 'lucide-react';
+import { Check, Loader2, Mail, RefreshCw, X } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
 import { useLanguage } from '../i18n/LanguageContext';
-import { normalizeUsername, validateUsername } from '../utils/gamification';
+import { BoundaryTag } from '../types/chando';
+import {
+  ALLOWED_BOUNDARY_TAGS,
+  normalizeUsername,
+  validateUsername,
+} from '../utils/gamification';
 
 export function AuthModal() {
   const {
@@ -19,7 +24,6 @@ export function AuthModal() {
     resendVerificationEmail,
     refreshAuthUser,
     claimUsername,
-    enterDemoMode,
   } = useChando();
 
   const { t } = useLanguage();
@@ -35,9 +39,22 @@ export function AuthModal() {
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
+  const [boundaryTags, setBoundaryTags] = useState<BoundaryTag[]>([]);
 
   const isVisible = authModalOpen || needsUsernameSetup || needsEmailVerification;
   if (!isVisible) return null;
+
+  const toggleTag = (tag: BoundaryTag) => {
+    setBoundaryTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+    );
+  };
+
+  const getTagLabel = (tag: BoundaryTag) => {
+    if (tag === 'noface') return t.tag_noface;
+    if (tag === 'nonudity') return t.tag_nonudity;
+    return t.tag_noviolence;
+  };
 
   const handleGoogle = async () => {
     setBusy(true);
@@ -83,6 +100,7 @@ export function AuthModal() {
         username: cleaned,
         displayName: displayName.trim() || firebaseUser?.displayName || cleaned,
         bio: bio.trim(),
+        boundaryTags,
       });
       navigate(`/${profile.username}`);
     } catch (err) {
@@ -120,7 +138,7 @@ export function AuthModal() {
         </div>
 
         <div className="p-6">
-          {/* STEP A: Email Verification Gate (for Email/Password Sign-Up) */}
+          {/* STEP A: Email Verification Gate */}
           {needsEmailVerification ? (
             <div className="space-y-4">
               <div className="w-11 h-11 rounded-2xl bg-[#16181C] border border-[#2F3336] flex items-center justify-center text-[#D4FF2A]">
@@ -219,6 +237,32 @@ export function AuthModal() {
                 />
               </div>
 
+              <div>
+                <span className="block text-xs font-medium text-[#71767B] mb-1.5">
+                  {t.boundariesLabel}
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {ALLOWED_BOUNDARY_TAGS.map((tag) => {
+                    const active = boundaryTags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleTag(tag)}
+                        aria-pressed={active}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-mono transition-colors ${
+                          active
+                            ? 'border-[#D4FF2A] bg-[#D4FF2A]/15 text-[#D4FF2A] font-semibold'
+                            : 'border-[#2F3336] bg-black text-[#71767B] hover:text-[#E7E9EA]'
+                        }`}
+                      >
+                        {getTagLabel(tag)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {error && <p className="text-xs text-[#F4212E]">{error}</p>}
 
               <button
@@ -231,7 +275,7 @@ export function AuthModal() {
               </button>
             </form>
           ) : (
-            /* STEP C: Sign In / Sign Up / Instant Sandbox Mode */
+            /* STEP C: Sign In / Sign Up */
             <div className="space-y-5">
               <div>
                 <h2 className="text-xl font-display font-bold text-[#E7E9EA]">
@@ -306,20 +350,6 @@ export function AuthModal() {
                   </div>
                 </>
               )}
-
-              <div className="pt-4 border-t border-[#2F3336]">
-                <button
-                  type="button"
-                  onClick={() => enterDemoMode('demo_pleng')}
-                  className="min-h-[44px] w-full rounded-full border border-[#2F3336] bg-[#16181C] hover:border-[#D4FF2A]/70 text-[#E7E9EA] font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Play className="w-4 h-4 text-[#D4FF2A]" />
-                  {t.tryInteractiveSandbox}
-                </button>
-                <p className="mt-2 text-[11px] text-[#71767B] text-center">
-                  {t.sandboxDesc}
-                </p>
-              </div>
             </div>
           )}
         </div>

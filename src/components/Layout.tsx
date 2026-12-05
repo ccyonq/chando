@@ -19,11 +19,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     currentProfile,
     profiles,
     unreadNotificationsCount,
-    isDemoMode,
-    firebaseReady,
     openAuthModal,
-    switchDemoPersona,
-    exitDemoMode,
     signOut,
     toast,
   } = useChando();
@@ -175,49 +171,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {/* Account Footer */}
           {currentProfile && (
             <div className="pt-4 border-t border-[#2F3336] space-y-3">
-              {isDemoMode && (
-                <div className="rounded-2xl border border-[#2F3336] bg-[#0D0F12] p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-[#D4FF2A]">
-                      {t.sandboxSwitcher}
-                    </span>
-                    {firebaseReady && (
-                      <button
-                        type="button"
-                        onClick={exitDemoMode}
-                        className="text-[11px] text-[#71767B] hover:text-[#E7E9EA] underline"
-                      >
-                        {t.liveLabel}
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => switchDemoPersona('demo_pleng')}
-                      className={`px-2 py-1.5 rounded-lg text-[11px] font-mono truncate transition-colors ${
-                        currentProfile.uid === 'demo_pleng'
-                          ? 'bg-[#D4FF2A] text-black font-semibold'
-                          : 'bg-black text-[#71767B] hover:text-[#E7E9EA] border border-[#2F3336]'
-                      }`}
-                    >
-                      @pleng_draws
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => switchDemoPersona('demo_kenji')}
-                      className={`px-2 py-1.5 rounded-lg text-[11px] font-mono truncate transition-colors ${
-                        currentProfile.uid === 'demo_kenji'
-                          ? 'bg-[#D4FF2A] text-black font-semibold'
-                          : 'bg-black text-[#71767B] hover:text-[#E7E9EA] border border-[#2F3336]'
-                      }`}
-                    >
-                      @kenji_cooks
-                    </button>
-                  </div>
-                </div>
-              )}
-
               <div className="flex items-center justify-between gap-2 px-1">
                 <Link to={`/${currentProfile.username}`} className="flex items-center gap-2.5 min-w-0">
                   <Avatar
@@ -251,36 +204,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {/* CENTER SINGLE-COLUMN FEED (Max-Width 600px, X.com Signature Rail) */}
         <main className="w-full max-w-[600px] min-h-screen sm:border-x border-[#2F3336] pb-20 lg:pb-10">
-          {/* Mobile Sandbox Persona Switcher Bar */}
-          {isDemoMode && currentProfile && (
-            <div className="lg:hidden px-4 py-2 border-b border-[#2F3336] bg-[#0D0F12] flex items-center justify-between gap-2 text-xs">
-              <span className="text-[#71767B] whitespace-nowrap">{t.sandboxShort}</span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => switchDemoPersona('demo_pleng')}
-                  className={`px-2.5 py-1 rounded-md font-mono text-[11px] ${
-                    currentProfile.uid === 'demo_pleng'
-                      ? 'bg-[#D4FF2A] text-black font-semibold'
-                      : 'bg-black text-[#E7E9EA] border border-[#2F3336]'
-                  }`}
-                >
-                  @pleng_draws
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchDemoPersona('demo_kenji')}
-                  className={`px-2.5 py-1 rounded-md font-mono text-[11px] ${
-                    currentProfile.uid === 'demo_kenji'
-                      ? 'bg-[#D4FF2A] text-black font-semibold'
-                      : 'bg-black text-[#E7E9EA] border border-[#2F3336]'
-                  }`}
-                >
-                  @kenji_cooks
-                </button>
-              </div>
-            </div>
-          )}
           {children}
         </main>
 
