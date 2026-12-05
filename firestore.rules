@@ -1,0 +1,596 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Primitives & Hardened Validation Helpers
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSignedIn() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 3 && name.size() <= 20 && name.matches('^[a-z0-9_]{3,20}$');
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string && url.size() <= 500 && (
+        url == '' ||
+        url.matches('^https://.*$') ||
+        url.matches('^/src/assets/images/.*$')
+      );
+    }
+
+    function isValidRequiredUrl(url) {
+      return url is string && url.size() >= 10 && url.size() <= 500 && (
+        url.matches('^https://.*$') ||
+        url.matches('^/src/assets/images/.*$')
+      );
+    }
+
+    function isValidBoundaryTags(tags) {
+      return tags is list &&
+        tags.size() <= 5 &&
+        tags.hasOnly([
+          '#Drawing',
+          '#Cooking',
+          '#Fitness',
+          '#Silly',
+          '#Pets',
+          '#PG13Only',
+          '#Music',
+          '#Photography',
+          '#Coffee',
+          '#Craft',
+          '#Outdoors',
+          '#NoFace'
+        ]);
+    }
+
+    function isValidHallOfFame(items) {
+      return items is list &&
+        items.size() <= 3 &&
+        (items.size() < 1 || isValidRequiredUrl(items[0])) &&
+        (items.size() < 2 || isValidRequiredUrl(items[1])) &&
+        (items.size() < 3 || isValidRequiredUrl(items[2]));
+    }
+
+    function isValidProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'displayName',
+          'bio',
+          'avatarUrl',
+          'boundaryTags',
+          'hallOfFame',
+          'ownerExp',
+          'commanderExp',
+          'completedCount',
+          'acceptedCount',
+          'declinedCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'username',
+          'displayName',
+          'bio',
+          'avatarUrl',
+          'boundaryTags',
+          'hallOfFame',
+          'ownerExp',
+          'commanderExp',
+          'completedCount',
+          'acceptedCount',
+          'declinedCount',
+          'lastExpCommandId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        isValidUsername(data.username) &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 50 &&
+        data.bio is string &&
+        data.bio.size() <= 160 &&
+        isValidOptionalUrl(data.avatarUrl) &&
+        isValidBoundaryTags(data.boundaryTags) &&
+        isValidHallOfFame(data.hallOfFame) &&
+        data.ownerExp is int &&
+        data.ownerExp >= 0 &&
+        data.commanderExp is int &&
+        data.commanderExp >= 0 &&
+        data.completedCount is int &&
+        data.completedCount >= 0 &&
+        data.acceptedCount is int &&
+        data.acceptedCount >= 0 &&
+        data.declinedCount is int &&
+        data.declinedCount >= 0 &&
+        (!('lastExpCommandId' in data) || (data.lastExpCommandId is string && data.lastExpCommandId.size() <= 128 && data.lastExpCommandId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 254 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data, username) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'username', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        isValidUsername(data.username) &&
+        data.username == username &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCommand(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'ownerUsername',
+          'commanderUid',
+          'commanderUsername',
+          'commanderDisplayName',
+          'commanderAvatarUrl',
+          'commanderExpSnapshot',
+          'text',
+          'status',
+          'proofImageUrl',
+          'likesCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'ownerUsername',
+          'commanderUid',
+          'commanderUsername',
+          'commanderDisplayName',
+          'commanderAvatarUrl',
+          'commanderExpSnapshot',
+          'text',
+          'status',
+          'proofImageUrl',
+          'likesCount',
+          'acceptedAt',
+          'deadlineAt',
+          'completedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerUid) &&
+        isValidUsername(data.ownerUsername) &&
+        isValidId(data.commanderUid) &&
+        data.commanderUid != data.ownerUid &&
+        isValidUsername(data.commanderUsername) &&
+        data.commanderDisplayName is string &&
+        data.commanderDisplayName.size() >= 1 &&
+        data.commanderDisplayName.size() <= 50 &&
+        isValidOptionalUrl(data.commanderAvatarUrl) &&
+        data.commanderExpSnapshot is int &&
+        data.commanderExpSnapshot >= 0 &&
+        data.text is string &&
+        data.text.size() >= 1 &&
+        data.text.size() <= 200 &&
+        data.status in ['pending', 'in_progress', 'completed', 'declined'] &&
+        isValidOptionalUrl(data.proofImageUrl) &&
+        data.likesCount is int &&
+        data.likesCount >= 0 &&
+        (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp) &&
+        (!('deadlineAt' in data) || data.deadlineAt == null || data.deadlineAt is timestamp) &&
+        (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCommandLike(data, commandId, likerUid) {
+      return data.keys().hasAll(['likerUid', 'commandId', 'createdAt']) &&
+        data.keys().hasOnly(['likerUid', 'commandId', 'createdAt']) &&
+        isValidId(data.likerUid) &&
+        data.likerUid == likerUid &&
+        data.likerUid == request.auth.uid &&
+        isValidId(data.commandId) &&
+        data.commandId == commandId &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'recipientUid',
+          'actorUid',
+          'actorUsername',
+          'type',
+          'commandId',
+          'commandText',
+          'message',
+          'read',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'recipientUid',
+          'actorUid',
+          'actorUsername',
+          'type',
+          'commandId',
+          'commandText',
+          'message',
+          'read',
+          'createdAt'
+        ]) &&
+        isValidId(data.recipientUid) &&
+        isValidId(data.actorUid) &&
+        isValidUsername(data.actorUsername) &&
+        data.type in ['new_command', 'command_accepted', 'command_declined', 'proof_uploaded', 'level_up'] &&
+        isValidId(data.commandId) &&
+        data.commandText is string &&
+        data.commandText.size() >= 1 &&
+        data.commandText.size() <= 200 &&
+        data.message is string &&
+        data.message.size() >= 1 &&
+        data.message.size() <= 200 &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // 1. Public Profiles (Zero PII) + Atomic Anti-EXP-Manipulation Gates
+    // =========================================================================
+    match /profiles/{uid} {
+      allow get: if isValidId(uid);
+      allow list: if request.query.limit <= 50 && resource.data.ownerExp >= 0;
+
+      allow create: if isOwner(uid) &&
+        isValidId(uid) &&
+        isValidProfile(incoming(), uid) &&
+        incoming().ownerExp == 0 &&
+        incoming().commanderExp == 0 &&
+        incoming().completedCount == 0 &&
+        incoming().acceptedCount == 0 &&
+        incoming().declinedCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/usernames/$(incoming().username)) &&
+        getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == uid;
+
+      allow update: if isVerifiedSignedIn() &&
+        isValidId(uid) &&
+        isValidProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().username == existing().username &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Owner updates profile identity / bio / tags / Hall of Fame
+          (
+            isOwner(uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'bio',
+              'avatarUrl',
+              'boundaryTags',
+              'hallOfFame',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 2: Owner increments acceptedCount atomically when accepting a command
+          (
+            isOwner(uid) &&
+            'lastExpCommandId' in incoming() &&
+            isValidId(incoming().lastExpCommandId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['acceptedCount', 'lastExpCommandId', 'updatedAt']) &&
+            incoming().acceptedCount == existing().acceptedCount + 1 &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'pending' &&
+            getAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'in_progress'
+          ) ||
+          // Action 3: Owner increments declinedCount atomically when declining a command
+          (
+            isOwner(uid) &&
+            'lastExpCommandId' in incoming() &&
+            isValidId(incoming().lastExpCommandId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['declinedCount', 'lastExpCommandId', 'updatedAt']) &&
+            incoming().declinedCount == existing().declinedCount + 1 &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'pending' &&
+            getAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'declined'
+          ) ||
+          // Action 4: Owner increments completedCount atomically when uploading proof
+          (
+            isOwner(uid) &&
+            'lastExpCommandId' in incoming() &&
+            isValidId(incoming().lastExpCommandId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['completedCount', 'lastExpCommandId', 'updatedAt']) &&
+            incoming().completedCount == existing().completedCount + 1 &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'in_progress' &&
+            getAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+          ) ||
+          // Action 5: Atomic +10 Owner EXP on verified unique like (cannot self-like)
+          (
+            request.auth.uid != uid &&
+            'lastExpCommandId' in incoming() &&
+            isValidId(incoming().lastExpCommandId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownerExp', 'lastExpCommandId', 'updatedAt']) &&
+            incoming().ownerExp == existing().ownerExp + 10 &&
+            !exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+          ) ||
+          // Action 6: Atomic -10 Owner EXP on verified unlike
+          (
+            request.auth.uid != uid &&
+            'lastExpCommandId' in incoming() &&
+            isValidId(incoming().lastExpCommandId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownerExp', 'lastExpCommandId', 'updatedAt']) &&
+            incoming().ownerExp == existing().ownerExp - 10 &&
+            exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+          ) ||
+          // Action 7: Atomic +5 Commander EXP on verified unique like
+          (
+            'lastExpCommandId' in incoming() &&
+            isValidId(incoming().lastExpCommandId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commanderExp', 'lastExpCommandId', 'updatedAt']) &&
+            incoming().commanderExp == existing().commanderExp + 5 &&
+            !exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.commanderUid == uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid != request.auth.uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+          ) ||
+          // Action 8: Atomic -5 Commander EXP on verified unlike
+          (
+            'lastExpCommandId' in incoming() &&
+            isValidId(incoming().lastExpCommandId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commanderExp', 'lastExpCommandId', 'updatedAt']) &&
+            incoming().commanderExp == existing().commanderExp - 5 &&
+            exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.commanderUid == uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid != request.auth.uid &&
+            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2. Private User PII (Strict Owner-Only Isolation)
+    // =========================================================================
+    match /users_private/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if isOwner(uid) &&
+        isValidId(uid) &&
+        isValidUserPrivate(incoming(), uid) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 3. Unique Username Registry
+    // =========================================================================
+    match /usernames/{username} {
+      allow get: if isValidUsername(username);
+      allow list: if false;
+
+      allow create: if isVerifiedSignedIn() &&
+        isValidUsername(username) &&
+        isValidUsernameClaim(incoming(), username) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isOwner(existing().uid) && isValidUsername(username);
+    }
+
+    // =========================================================================
+    // 4. Commands (No Self-Posting, Proof-Only Replies, State-Machine Locked)
+    // =========================================================================
+    match /commands/{commandId} {
+      allow get: if isValidId(commandId) &&
+        existing().status in ['pending', 'in_progress', 'completed', 'declined'];
+
+      allow list: if request.query.limit <= 60 && (
+        resource.data.status in ['pending', 'in_progress', 'completed', 'declined'] ||
+        resource.data.ownerUid != ''
+      );
+
+      allow create: if isVerifiedSignedIn() &&
+        isValidId(commandId) &&
+        isValidCommand(incoming()) &&
+        incoming().commanderUid == request.auth.uid &&
+        incoming().ownerUid != request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().proofImageUrl == '' &&
+        incoming().likesCount == 0 &&
+        !('acceptedAt' in incoming()) &&
+        !('deadlineAt' in incoming()) &&
+        !('completedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/profiles/$(incoming().ownerUid)) &&
+        get(/databases/$(database)/documents/profiles/$(incoming().ownerUid)).data.username == incoming().ownerUsername &&
+        exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username == incoming().commanderUsername &&
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.commanderExp == incoming().commanderExpSnapshot;
+
+      allow update: if isVerifiedSignedIn() &&
+        isValidId(commandId) &&
+        isValidCommand(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ownerUsername == existing().ownerUsername &&
+        incoming().commanderUid == existing().commanderUid &&
+        incoming().commanderUsername == existing().commanderUsername &&
+        incoming().commanderDisplayName == existing().commanderDisplayName &&
+        incoming().commanderAvatarUrl == existing().commanderAvatarUrl &&
+        incoming().commanderExpSnapshot == existing().commanderExpSnapshot &&
+        incoming().text == existing().text &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status != 'declined' && (
+          // Action 1: Owner clicks "Will Do" (pending -> in_progress, 48h timer)
+          (
+            isOwner(existing().ownerUid) &&
+            existing().status == 'pending' &&
+            incoming().status == 'in_progress' &&
+            incoming().acceptedAt == request.time &&
+            incoming().deadlineAt is timestamp &&
+            incoming().deadlineAt > request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedAt', 'deadlineAt', 'updatedAt'])
+          ) ||
+          // Action 2: Owner clicks "Won't Do" (pending -> declined, terminal)
+          (
+            isOwner(existing().ownerUid) &&
+            existing().status == 'pending' &&
+            incoming().status == 'declined' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 3: Owner uploads proof photo (in_progress -> completed, proof-only)
+          (
+            isOwner(existing().ownerUid) &&
+            existing().status == 'in_progress' &&
+            incoming().status == 'completed' &&
+            isValidRequiredUrl(incoming().proofImageUrl) &&
+            incoming().completedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proofImageUrl', 'completedAt', 'updatedAt'])
+          ) ||
+          // Action 4: Verified visitor likes completed proof (atomic with /likes/{uid})
+          (
+            request.auth.uid != existing().ownerUid &&
+            existing().status == 'completed' &&
+            incoming().status == 'completed' &&
+            incoming().likesCount == existing().likesCount + 1 &&
+            !exists(/databases/$(database)/documents/commands/$(commandId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/commands/$(commandId)/likes/$(request.auth.uid)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+          ) ||
+          // Action 5: Verified visitor unlikes completed proof (atomic with /likes/{uid})
+          (
+            request.auth.uid != existing().ownerUid &&
+            existing().status == 'completed' &&
+            incoming().status == 'completed' &&
+            incoming().likesCount == existing().likesCount - 1 &&
+            exists(/databases/$(database)/documents/commands/$(commandId)/likes/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/commands/$(commandId)/likes/$(request.auth.uid)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+          )
+        );
+
+      // Silent Trash: Owner silently deletes a pending command with zero trace
+      allow delete: if isOwner(existing().ownerUid) &&
+        isValidId(commandId) &&
+        existing().status == 'pending';
+
+      // =======================================================================
+      // Likes Subcollection (Master Gate + Atomic Sync)
+      // =======================================================================
+      match /likes/{likerUid} {
+        allow get: if isValidId(commandId) && isValidId(likerUid) && isSignedIn() && request.auth.uid == likerUid;
+        allow list: if isSignedIn() && resource.data.likerUid == request.auth.uid;
+
+        allow create: if isOwner(likerUid) &&
+          isValidId(commandId) &&
+          isValidId(likerUid) &&
+          isValidCommandLike(incoming(), commandId, likerUid) &&
+          incoming().createdAt == request.time &&
+          get(/databases/$(database)/documents/commands/$(commandId)).data.status == 'completed' &&
+          get(/databases/$(database)/documents/commands/$(commandId)).data.ownerUid != likerUid &&
+          getAfter(/databases/$(database)/documents/commands/$(commandId)).data.likesCount ==
+            get(/databases/$(database)/documents/commands/$(commandId)).data.likesCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isOwner(likerUid) &&
+          isValidId(commandId) &&
+          isValidId(likerUid) &&
+          get(/databases/$(database)/documents/commands/$(commandId)).data.status == 'completed' &&
+          getAfter(/databases/$(database)/documents/commands/$(commandId)).data.likesCount ==
+            get(/databases/$(database)/documents/commands/$(commandId)).data.likesCount - 1;
+      }
+    }
+
+    // =========================================================================
+    // 5. In-App Notifications (Strict Recipient Isolation)
+    // =========================================================================
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) &&
+        isSignedIn() &&
+        existing().recipientUid == request.auth.uid;
+
+      allow list: if isSignedIn() &&
+        resource.data.recipientUid == request.auth.uid;
+
+      allow create: if isVerifiedSignedIn() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().read == false &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/profiles/$(incoming().recipientUid));
+
+      allow update: if isVerifiedSignedIn() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        existing().recipientUid == request.auth.uid &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().actorUid == existing().actorUid &&
+        incoming().actorUsername == existing().actorUsername &&
+        incoming().type == existing().type &&
+        incoming().commandId == existing().commandId &&
+        incoming().commandText == existing().commandText &&
+        incoming().message == existing().message &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().read == true &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isVerifiedSignedIn() &&
+        isValidId(notificationId) &&
+        existing().recipientUid == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Chando",
+  "description": "Social dare & proof-only platform where visitors post commands and profile owners reply exclusively with photo proof.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Default deny everything not explicitly permitted
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isVerifiedOwner(uid) {
+      return request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.uid == uid;
+    }
+
+    // Strictly enforce client-compressed image uploads (< 350KB, JPEG/WebP/PNG only)
+    function isValidCompressedImage() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 350 * 1024 &&
+        request.resource.contentType.matches('^image/(jpeg|webp|png)$');
+    }
+
+    // 1. User Avatars: public read, owner-only write
+    match /avatars/{uid}/{fileName} {
+      allow read: if true;
+      allow write: if isVerifiedOwner(uid) && isValidCompressedImage();
+      allow delete: if isVerifiedOwner(uid);
+    }
+
+    // 2. 3-Image Hall of Fame Showcase: public read, owner-only write
+    match /hall_of_fame/{uid}/{slotFile} {
+      allow read: if true;
+      allow write: if isVerifiedOwner(uid) && isValidCompressedImage();
+      allow delete: if isVerifiedOwner(uid);
+    }
+
+    // 3. Command Proof Images: public read, profile owner-only write under their own UID folder
+    match /proofs/{ownerUid}/{commandId}/{fileName} {
+      allow read: if true;
+      allow write: if isVerifiedOwner(ownerUid) && isValidCompressedImage();
+      allow delete: if isVerifiedOwner(ownerUid);
+    }
+  }
+}

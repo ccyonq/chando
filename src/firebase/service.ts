@@ -1,0 +1,667 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { db, storage } from './config';
+import { handleFirestoreError, OperationType } from './errors';
+import {
+  BoundaryTag,
+  ChandoCommand,
+  ChandoNotification,
+  ChandoProfile,
+  PRESET_BOUNDARY_TAGS,
+} from '../types/chando';
+import {
+  calculateLevelProgress,
+  COMMAND_DEADLINE_MS,
+  EXP_PER_LIKE_COMMANDER,
+  EXP_PER_LIKE_OWNER,
+  normalizeUsername,
+} from '../utils/gamification';
+import { CompressedImageResult } from '../utils/imageCompressor';
+
+function toMillis(val: unknown): number {
+  if (val instanceof Timestamp) return val.toMillis();
+  if (typeof val === 'number') return val;
+  if (val && typeof val === 'object' && 'seconds' in val) {
+    const ts = val as { seconds: number };
+    return ts.seconds * 1000;
+  }
+  return Date.now();
+}
+
+function mapProfile(data: Record<string, unknown>, id: string): ChandoProfile {
+  const rawTags = Array.isArray(data.boundaryTags) ? data.boundaryTags : [];
+  const validTags = rawTags.filter((t): t is BoundaryTag =>
+    typeof t === 'string' && (PRESET_BOUNDARY_TAGS as readonly string[]).includes(t)
+  );
+  const rawHof = Array.isArray(data.hallOfFame) ? data.hallOfFame : [];
+  const validHof = rawHof.filter((u): u is string => typeof u === 'string').slice(0, 3);
+
+  return {
+    uid: typeof data.uid === 'string' ? data.uid : id,
+    username: typeof data.username === 'string' ? data.username : 'user',
+    displayName: typeof data.displayName === 'string' ? data.displayName : 'Chando User',
+    bio: typeof data.bio === 'string' ? data.bio : '',
+    avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : '',
+    boundaryTags: validTags.slice(0, 5),
+    hallOfFame: validHof,
+    ownerExp: typeof data.ownerExp === 'number' ? data.ownerExp : 0,
+    commanderExp: typeof data.commanderExp === 'number' ? data.commanderExp : 0,
+    completedCount: typeof data.completedCount === 'number' ? data.completedCount : 0,
+    acceptedCount: typeof data.acceptedCount === 'number' ? data.acceptedCount : 0,
+    declinedCount: typeof data.declinedCount === 'number' ? data.declinedCount : 0,
+    createdAt: toMillis(data.createdAt),
+    updatedAt: toMillis(data.updatedAt),
+  };
+}
+
+function mapCommand(data: Record<string, unknown>, id: string): ChandoCommand {
+  return {
+    id,
+    ownerUid: String(data.ownerUid ?? ''),
+    ownerUsername: String(data.ownerUsername ?? ''),
+    commanderUid: String(data.commanderUid ?? ''),
+    commanderUsername: String(data.commanderUsername ?? ''),
+    commanderDisplayName: String(data.commanderDisplayName ?? ''),
+    commanderAvatarUrl: String(data.commanderAvatarUrl ?? ''),
+    commanderExpSnapshot: typeof data.commanderExpSnapshot === 'number' ? data.commanderExpSnapshot : 0,
+    text: String(data.text ?? ''),
+    status: (data.status as ChandoCommand['status']) ?? 'pending',
+    proofImageUrl: String(data.proofImageUrl ?? ''),
+    likesCount: typeof data.likesCount === 'number' ? data.likesCount : 0,
+    acceptedAt: data.acceptedAt ? toMillis(data.acceptedAt) : null,
+    deadlineAt: data.deadlineAt ? toMillis(data.deadlineAt) : null,
+    completedAt: data.completedAt ? toMillis(data.completedAt) : null,
+    createdAt: toMillis(data.createdAt),
+    updatedAt: toMillis(data.updatedAt),
+  };
+}
+
+function mapNotification(data: Record<string, unknown>, id: string): ChandoNotification {
+  return {
+    id,
+    recipientUid: String(data.recipientUid ?? ''),
+    actorUid: String(data.actorUid ?? ''),
+    actorUsername: String(data.actorUsername ?? ''),
+    type: (data.type as ChandoNotification['type']) ?? 'new_command',
+    commandId: String(data.commandId ?? ''),
+    commandText: String(data.commandText ?? ''),
+    message: String(data.message ?? ''),
+    read: Boolean(data.read),
+    createdAt: toMillis(data.createdAt),
+  };
+}
+
+function generateId(prefix: string): string {
+  const random = Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now()}_${random}`;
+}
+
+export async function checkUsernameAvailable(rawUsername: string): Promise<boolean> {
+  if (!db) return true;
+  const username = normalizeUsername(rawUsername);
+  const path = `usernames/${username}`;
+  try {
+    const snap = await getDoc(doc(db, 'usernames', username));
+    return !snap.exists();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function claimProfileAtomic(params: {
+  uid: string;
+  email: string;
+  username: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string;
+  boundaryTags: BoundaryTag[];
+}): Promise<ChandoProfile> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const username = normalizeUsername(params.username);
+  const displayName = params.displayName.trim().slice(0, 50) || username;
+  const bio = params.bio.trim().slice(0, 160);
+  const avatarUrl = params.avatarUrl.trim().slice(0, 500);
+  const boundaryTags = params.boundaryTags.slice(0, 5);
+
+  try {
+    const batch = writeBatch(db);
+    const now = serverTimestamp();
+
+    batch.set(doc(db, 'usernames', username), {
+      uid: params.uid,
+      username,
+      createdAt: now,
+    });
+
+    batch.set(doc(db, 'profiles', params.uid), {
+      uid: params.uid,
+      username,
+      displayName,
+      bio,
+      avatarUrl,
+      boundaryTags,
+      hallOfFame: [],
+      ownerExp: 0,
+      commanderExp: 0,
+      completedCount: 0,
+      acceptedCount: 0,
+      declinedCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    batch.set(doc(db, 'users_private', params.uid), {
+      uid: params.uid,
+      email: params.email.trim().slice(0, 254),
+      createdAt: now,
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `profiles/${params.uid}`);
+  }
+
+  return {
+    uid: params.uid,
+    username,
+    displayName,
+    bio,
+    avatarUrl,
+    boundaryTags,
+    hallOfFame: [],
+    ownerExp: 0,
+    commanderExp: 0,
+    completedCount: 0,
+    acceptedCount: 0,
+    declinedCount: 0,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+export async function fetchProfileByUid(uid: string): Promise<ChandoProfile | null> {
+  if (!db) return null;
+  const path = `profiles/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'profiles', uid));
+    if (!snap.exists()) return null;
+    return mapProfile(snap.data(), snap.id);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchProfileByUsername(rawUsername: string): Promise<ChandoProfile | null> {
+  if (!db) return null;
+  const username = normalizeUsername(rawUsername);
+  const path = `usernames/${username}`;
+  try {
+    const claimSnap = await getDoc(doc(db, 'usernames', username));
+    if (!claimSnap.exists()) return null;
+    const uid = String(claimSnap.data().uid ?? '');
+    if (!uid) return null;
+    return await fetchProfileByUid(uid);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchDirectoryProfiles(maxResults: number = 20): Promise<ChandoProfile[]> {
+  if (!db) return [];
+  const path = 'profiles';
+  try {
+    const q = query(
+      collection(db, path),
+      where('ownerExp', '>=', 0),
+      orderBy('ownerExp', 'desc'),
+      limit(maxResults)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapProfile(d.data(), d.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateOwnerProfile(
+  uid: string,
+  updates: {
+    displayName: string;
+    bio: string;
+    avatarUrl: string;
+    boundaryTags: BoundaryTag[];
+    hallOfFame: string[];
+  }
+): Promise<void> {
+  if (!db) return;
+  const path = `profiles/${uid}`;
+  try {
+    await updateDoc(doc(db, 'profiles', uid), {
+      displayName: updates.displayName.trim().slice(0, 50),
+      bio: updates.bio.trim().slice(0, 160),
+      avatarUrl: updates.avatarUrl.trim().slice(0, 500),
+      boundaryTags: updates.boundaryTags.slice(0, 5),
+      hallOfFame: updates.hallOfFame.slice(0, 3),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchProfileCommands(ownerUid: string): Promise<ChandoCommand[]> {
+  if (!db) return [];
+  const path = 'commands';
+  try {
+    const q = query(
+      collection(db, path),
+      where('ownerUid', '==', ownerUid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapCommand(d.data(), d.id))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchRecentCompletedCommands(maxResults: number = 20): Promise<ChandoCommand[]> {
+  if (!db) return [];
+  const path = 'commands';
+  try {
+    const q = query(
+      collection(db, path),
+      where('status', '==', 'completed'),
+      limit(maxResults)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapCommand(d.data(), d.id))
+      .sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function submitVisitorCommand(params: {
+  owner: ChandoProfile;
+  commander: ChandoProfile;
+  text: string;
+}): Promise<ChandoCommand> {
+  if (!db) throw new Error('Firestore is not configured.');
+  if (params.owner.uid === params.commander.uid) {
+    throw new Error('Profile owners cannot post commands to their own feed.');
+  }
+
+  const trimmed = params.text.trim().slice(0, 200);
+  if (!trimmed) throw new Error('Command cannot be empty.');
+
+  const commandId = generateId('cmd');
+  const notifId = generateId('ntf');
+  const now = serverTimestamp();
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'commands', commandId), {
+      ownerUid: params.owner.uid,
+      ownerUsername: params.owner.username,
+      commanderUid: params.commander.uid,
+      commanderUsername: params.commander.username,
+      commanderDisplayName: params.commander.displayName.slice(0, 50),
+      commanderAvatarUrl: params.commander.avatarUrl.slice(0, 500),
+      commanderExpSnapshot: params.commander.commanderExp,
+      text: trimmed,
+      status: 'pending',
+      proofImageUrl: '',
+      likesCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    batch.set(doc(db, 'notifications', notifId), {
+      recipientUid: params.owner.uid,
+      actorUid: params.commander.uid,
+      actorUsername: params.commander.username,
+      type: 'new_command',
+      commandId,
+      commandText: trimmed,
+      message: `@${params.commander.username} sent you a new command.`,
+      read: false,
+      createdAt: now,
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `commands/${commandId}`);
+  }
+
+  return {
+    id: commandId,
+    ownerUid: params.owner.uid,
+    ownerUsername: params.owner.username,
+    commanderUid: params.commander.uid,
+    commanderUsername: params.commander.username,
+    commanderDisplayName: params.commander.displayName,
+    commanderAvatarUrl: params.commander.avatarUrl,
+    commanderExpSnapshot: params.commander.commanderExp,
+    text: trimmed,
+    status: 'pending',
+    proofImageUrl: '',
+    likesCount: 0,
+    acceptedAt: null,
+    deadlineAt: null,
+    completedAt: null,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
+export async function acceptCommandWillDo(
+  command: ChandoCommand,
+  ownerProfile: ChandoProfile
+): Promise<{ deadlineAt: number }> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const deadlineMs = Date.now() + COMMAND_DEADLINE_MS;
+  const notifId = generateId('ntf');
+  const now = serverTimestamp();
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'commands', command.id), {
+      status: 'in_progress',
+      acceptedAt: now,
+      deadlineAt: Timestamp.fromMillis(deadlineMs),
+      updatedAt: now,
+    });
+
+    batch.update(doc(db, 'profiles', ownerProfile.uid), {
+      acceptedCount: ownerProfile.acceptedCount + 1,
+      lastExpCommandId: command.id,
+      updatedAt: now,
+    });
+
+    batch.set(doc(db, 'notifications', notifId), {
+      recipientUid: command.commanderUid,
+      actorUid: ownerProfile.uid,
+      actorUsername: ownerProfile.username,
+      type: 'command_accepted',
+      commandId: command.id,
+      commandText: command.text,
+      message: `@${ownerProfile.username} accepted your command! 48h countdown started.`,
+      read: false,
+      createdAt: now,
+    });
+
+    await batch.commit();
+    return { deadlineAt: deadlineMs };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `commands/${command.id}`);
+  }
+}
+
+export async function declineCommandWontDo(
+  command: ChandoCommand,
+  ownerProfile: ChandoProfile
+): Promise<void> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const notifId = generateId('ntf');
+  const now = serverTimestamp();
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'commands', command.id), {
+      status: 'declined',
+      updatedAt: now,
+    });
+
+    batch.update(doc(db, 'profiles', ownerProfile.uid), {
+      declinedCount: ownerProfile.declinedCount + 1,
+      lastExpCommandId: command.id,
+      updatedAt: now,
+    });
+
+    batch.set(doc(db, 'notifications', notifId), {
+      recipientUid: command.commanderUid,
+      actorUid: ownerProfile.uid,
+      actorUsername: ownerProfile.username,
+      type: 'command_declined',
+      commandId: command.id,
+      commandText: command.text,
+      message: `@${ownerProfile.username} said "Won't Do" to your dare.`,
+      read: false,
+      createdAt: now,
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `commands/${command.id}`);
+  }
+}
+
+export async function silentTrashCommand(commandId: string): Promise<void> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const path = `commands/${commandId}`;
+  try {
+    // Silent Trash: permanently removes the command with zero notification and zero trace
+    await deleteDoc(doc(db, 'commands', commandId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function uploadCompressedImageToStorage(
+  storagePath: string,
+  compressed: CompressedImageResult
+): Promise<string> {
+  if (!storage) {
+    throw new Error('Firebase Storage is not configured.');
+  }
+  const storageRef = ref(storage, storagePath);
+  await uploadBytes(storageRef, compressed.blob, {
+    contentType: compressed.mimeType,
+    cacheControl: 'public,max-age=31536000',
+  });
+  return await getDownloadURL(storageRef);
+}
+
+export async function completeCommandWithProof(params: {
+  command: ChandoCommand;
+  ownerProfile: ChandoProfile;
+  proofImageUrl: string;
+}): Promise<void> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const notifId = generateId('ntf');
+  const now = serverTimestamp();
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'commands', params.command.id), {
+      status: 'completed',
+      proofImageUrl: params.proofImageUrl.slice(0, 500),
+      completedAt: now,
+      updatedAt: now,
+    });
+
+    batch.update(doc(db, 'profiles', params.ownerProfile.uid), {
+      completedCount: params.ownerProfile.completedCount + 1,
+      lastExpCommandId: params.command.id,
+      updatedAt: now,
+    });
+
+    batch.set(doc(db, 'notifications', notifId), {
+      recipientUid: params.command.commanderUid,
+      actorUid: params.ownerProfile.uid,
+      actorUsername: params.ownerProfile.username,
+      type: 'proof_uploaded',
+      commandId: params.command.id,
+      commandText: params.command.text,
+      message: `@${params.ownerProfile.username} uploaded photo proof for your command!`,
+      read: false,
+      createdAt: now,
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `commands/${params.command.id}`);
+  }
+}
+
+export async function fetchUserLikedCommandIds(
+  commandIds: string[],
+  likerUid: string
+): Promise<Set<string>> {
+  const liked = new Set<string>();
+  if (!db || !likerUid || commandIds.length === 0) return liked;
+
+  await Promise.all(
+    commandIds.slice(0, 30).map(async (cmdId) => {
+      try {
+        const snap = await getDoc(doc(db!, 'commands', cmdId, 'likes', likerUid));
+        if (snap.exists()) liked.add(cmdId);
+      } catch {
+        // Ignore individual read skips
+      }
+    })
+  );
+  return liked;
+}
+
+export async function toggleLikeCommandAtomic(params: {
+  command: ChandoCommand;
+  liker: ChandoProfile;
+  currentlyLiked: boolean;
+}): Promise<{ liked: boolean; ownerLeveledUpTo?: number }> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const { command, liker, currentlyLiked } = params;
+  if (liker.uid === command.ownerUid) {
+    throw new Error('Owners cannot like their own proof to prevent EXP farming.');
+  }
+
+  const ownerProfile = await fetchProfileByUid(command.ownerUid);
+  const commanderProfile = await fetchProfileByUid(command.commanderUid);
+  if (!ownerProfile || !commanderProfile) {
+    throw new Error('Could not resolve creator or commander profile.');
+  }
+
+  const now = serverTimestamp();
+  const likeDocRef = doc(db, 'commands', command.id, 'likes', liker.uid);
+  const cmdDocRef = doc(db, 'commands', command.id);
+  const ownerRef = doc(db, 'profiles', ownerProfile.uid);
+  const commanderRef = doc(db, 'profiles', commanderProfile.uid);
+
+  const prevLevel = calculateLevelProgress(ownerProfile.ownerExp).level;
+  const nextOwnerExp = currentlyLiked
+    ? Math.max(0, ownerProfile.ownerExp - EXP_PER_LIKE_OWNER)
+    : ownerProfile.ownerExp + EXP_PER_LIKE_OWNER;
+  const nextCommanderExp = currentlyLiked
+    ? Math.max(0, commanderProfile.commanderExp - EXP_PER_LIKE_COMMANDER)
+    : commanderProfile.commanderExp + EXP_PER_LIKE_COMMANDER;
+  const nextLevel = calculateLevelProgress(nextOwnerExp).level;
+
+  try {
+    const batch = writeBatch(db);
+
+    if (currentlyLiked) {
+      batch.delete(likeDocRef);
+      batch.update(cmdDocRef, {
+        likesCount: Math.max(0, command.likesCount - 1),
+        updatedAt: now,
+      });
+    } else {
+      batch.set(likeDocRef, {
+        likerUid: liker.uid,
+        commandId: command.id,
+        createdAt: now,
+      });
+      batch.update(cmdDocRef, {
+        likesCount: command.likesCount + 1,
+        updatedAt: now,
+      });
+    }
+
+    batch.update(ownerRef, {
+      ownerExp: nextOwnerExp,
+      lastExpCommandId: command.id,
+      updatedAt: now,
+    });
+
+    if (commanderProfile.uid !== ownerProfile.uid) {
+      batch.update(commanderRef, {
+        commanderExp: nextCommanderExp,
+        lastExpCommandId: command.id,
+        updatedAt: now,
+      });
+    }
+
+    if (!currentlyLiked && nextLevel > prevLevel) {
+      const levelNotifId = generateId('ntf');
+      const rankName = calculateLevelProgress(nextOwnerExp).rank.name;
+      batch.set(doc(db, 'notifications', levelNotifId), {
+        recipientUid: ownerProfile.uid,
+        actorUid: liker.uid,
+        actorUsername: liker.username,
+        type: 'level_up',
+        commandId: command.id,
+        commandText: command.text,
+        message: `Level Up! You reached Lv.${nextLevel} (${rankName}) from proof likes.`,
+        read: false,
+        createdAt: now,
+      });
+    }
+
+    await batch.commit();
+    return {
+      liked: !currentlyLiked,
+      ownerLeveledUpTo: !currentlyLiked && nextLevel > prevLevel ? nextLevel : undefined,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `commands/${command.id}/likes/${liker.uid}`);
+  }
+}
+
+export async function fetchUserNotifications(recipientUid: string): Promise<ChandoNotification[]> {
+  if (!db) return [];
+  const path = 'notifications';
+  try {
+    const q = query(
+      collection(db, path),
+      where('recipientUid', '==', recipientUid),
+      limit(40)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapNotification(d.data(), d.id))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  if (!db) return;
+  const path = `notifications/${notificationId}`;
+  try {
+    await updateDoc(doc(db, 'notifications', notificationId), {
+      read: true,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
