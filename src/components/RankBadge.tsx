@@ -1,4 +1,5 @@
 import { Award, Check, Crown, Flame, ShieldCheck, Star, Zap } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { calculateLevelProgress, isOfficialProfile, isTopCommander } from '../utils/gamification';
 
 export function OfficialBadge({
@@ -15,8 +16,8 @@ export function OfficialBadge({
   return (
     <span
       className={`inline-flex items-center justify-center ${dims} rounded-full bg-[#D4FF2A] text-black shrink-0 align-middle`}
-      title="Official Chando Account"
-      aria-label="Official Chando Account"
+      title="Official CHANDO Account"
+      aria-label="Official CHANDO Account"
     >
       <Check className={`${iconDims} stroke-[3]`} />
     </span>
@@ -51,15 +52,16 @@ export function RankBadge({ exp }: { exp: number }) {
 }
 
 export function TopCommanderBadge({ commanderExp }: { commanderExp: number }) {
+  const { t } = useLanguage();
   if (!isTopCommander(commanderExp)) return null;
 
   return (
     <span
       className="inline-flex items-center gap-1 text-xs font-semibold text-[#D4FF2A] whitespace-nowrap shrink-0"
-      title={`Top Commander (${commanderExp} Commander EXP)`}
+      title={`${t.topCommander} (${commanderExp} Commander EXP)`}
     >
       <Award className="w-3.5 h-3.5 shrink-0" />
-      <span>Top Commander</span>
+      <span>{t.topCommander}</span>
     </span>
   );
 }

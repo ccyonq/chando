@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Loader2, X } from 'lucide-react';
 import { ChandoProfile } from '../types/chando';
+import { useLanguage } from '../i18n/LanguageContext';
 import { compressImageUnder300KB, CompressedImageResult } from '../utils/imageCompressor';
 import { Avatar } from './Avatar';
 
@@ -17,6 +18,7 @@ interface EditProfileModalProps {
 }
 
 export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalProps) {
+  const { t } = useLanguage();
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
   const [avatarFile, setAvatarFile] = useState<CompressedImageResult | null>(null);
@@ -67,7 +69,7 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#2F3336]">
-          <h2 className="text-base font-display font-bold text-[#E7E9EA]">Edit Profile</h2>
+          <h2 className="text-base font-display font-bold text-[#E7E9EA]">{t.editProfile}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -108,14 +110,14 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
                 @{profile.username}
               </p>
               <p className="text-xs text-[#71767B]">
-                Auto-compressed under 300KB on upload
+                {t.autoCompressedHint}
               </p>
             </div>
           </div>
 
           <div>
             <label htmlFor="edit-display-name" className="block text-xs font-medium text-[#71767B] mb-1.5">
-              Display Name
+              {t.displayNameLabel}
             </label>
             <input
               id="edit-display-name"
@@ -131,7 +133,7 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label htmlFor="edit-bio" className="text-xs font-medium text-[#71767B]">
-                Bio
+                {t.bioLabel}
               </label>
               <span className="text-xs text-[#71767B] font-mono tabular-nums">
                 {bio.length}/160
@@ -155,7 +157,7 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
               onClick={onClose}
               className="min-h-[44px] px-4 py-2 rounded-full border border-[#2F3336] text-sm font-medium text-[#E7E9EA] hover:bg-[#16181C] transition-colors"
             >
-              Cancel
+              {t.cancel}
             </button>
             <button
               type="submit"
@@ -163,7 +165,7 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
               className="min-h-[44px] px-5 py-2 rounded-full bg-[#D4FF2A] text-black font-semibold text-sm inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-50 transition-opacity"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              Save Changes
+              {t.saveChanges}
             </button>
           </div>
         </form>

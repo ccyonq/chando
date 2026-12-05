@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -40,6 +40,7 @@ import {
   normalizeUsername,
 } from '../utils/gamification';
 import { CompressedImageResult } from '../utils/imageCompressor';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export interface ToastMessage {
   id: string;
@@ -112,6 +113,7 @@ interface ChandoContextValue {
 const ChandoContext = createContext<ChandoContextValue | null>(null);
 
 export function ChandoProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useLanguage();
   const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [liveProfile, setLiveProfile] = useState<ChandoProfile | null>(null);
@@ -231,12 +233,45 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     return liveNotifications;
   }, [isDemoMode, demoNotifications, demoPersonaUid, liveNotifications]);
 
+  const checkedLikedIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    checkedLikedIdsRef.current.clear();
+  }, [firebaseUser?.uid]);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !firebaseUser?.uid || isDemoMode) return;
+    const uncheckedCompletedIds = liveCommands
+      .filter(
+        (c) =>
+          c.status === 'completed' &&
+          !c.isDemo &&
+          !checkedLikedIdsRef.current.has(c.id)
+      )
+      .map((c) => c.id);
+
+    if (uncheckedCompletedIds.length === 0) return;
+    uncheckedCompletedIds.forEach((id) => checkedLikedIdsRef.current.add(id));
+
+    fetchUserLikedCommandIds(uncheckedCompletedIds, firebaseUser.uid)
+      .then((found) => {
+        if (found.size > 0) {
+          setLiveLikedIds((prev) => new Set([...prev, ...found]));
+        }
+      })
+      .catch(() => {
+        // Non-fatal
+      });
+  }, [firebaseUser?.uid, isDemoMode, liveCommands]);
+
   const likedCommandIds = useMemo(() => {
     if (isDemoMode) {
       return demoLikedByUser[demoPersonaUid] ?? new Set<string>();
     }
-    return liveLikedIds;
-  }, [isDemoMode, demoLikedByUser, demoPersonaUid, liveLikedIds]);
+    const demoSet = currentProfile ? demoLikedByUser[currentProfile.uid] : undefined;
+    if (!demoSet || demoSet.size === 0) return liveLikedIds;
+    return new Set([...liveLikedIds, ...demoSet]);
+  }, [isDemoMode, demoLikedByUser, demoPersonaUid, currentProfile, liveLikedIds]);
 
   const unreadNotificationsCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -818,11 +853,11 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     async (command: ChandoCommand) => {
       if (!currentProfile) {
         setAuthModalOpen(true);
-        showToast('Sign in or try Sandbox Mode to like proofs.');
+        showToast(t.signInToLike);
         return;
       }
       if (currentProfile.uid === command.ownerUid) {
-        showToast('Owners cannot like their own proofs (prevents EXP farming).', 'error');
+        showToast(t.ownerCantLike, 'error');
         return;
       }
 
@@ -917,17 +952,30 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
           })
         );
 
-        if (!currentlyLiked) {
-          showToast(`Liked! +${EXP_PER_LIKE_OWNER} Owner EXP · +${EXP_PER_LIKE_COMMANDER} Commander EXP`, 'success');
-        }
+        showToast(currentlyLiked ? t.unlikedToast : t.likedToast, currentlyLiked ? 'default' : 'success');
         return;
       }
 
-      const result = await toggleLikeCommandAtomic({
-        command,
-        liker: currentProfile,
-        currentlyLiked,
-      });
+      let result: { liked: boolean; likesCount: number; ownerLeveledUpTo?: number };
+      try {
+        result = await toggleLikeCommandAtomic({
+          command,
+          liker: currentProfile,
+          currentlyLiked,
+        });
+      } catch (err) {
+        let message = 'Could not update like.';
+        if (err instanceof Error) {
+          try {
+            const parsed = JSON.parse(err.message) as { error?: string };
+            message = parsed.error || err.message;
+          } catch {
+            message = err.message;
+          }
+        }
+        showToast(message, 'error');
+        return;
+      }
 
       setLiveLikedIds((prev) => {
         const next = new Set(prev);
@@ -938,9 +986,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
 
       setLiveCommands((prev) =>
         prev.map((c) =>
-          c.id === command.id
-            ? { ...c, likesCount: Math.max(0, c.likesCount + (result.liked ? 1 : -1)) }
-            : c
+          c.id === command.id ? { ...c, likesCount: result.likesCount } : c
         )
       );
 
@@ -979,11 +1025,9 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         return prev;
       });
 
-      if (result.liked) {
-        showToast(`Liked! +${EXP_PER_LIKE_OWNER} Owner EXP · +${EXP_PER_LIKE_COMMANDER} Commander EXP`, 'success');
-      }
+      showToast(result.liked ? t.likedToast : t.unlikedToast, result.liked ? 'success' : 'default');
     },
-    [currentProfile, likedCommandIds, isDemoMode, demoProfiles, showToast]
+    [currentProfile, likedCommandIds, isDemoMode, demoProfiles, showToast, t]
   );
 
   const markNotificationAsRead = useCallback(

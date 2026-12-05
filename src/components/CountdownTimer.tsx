@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { formatCountdown } from '../utils/gamification';
 
 export function CountdownTimer({ deadlineAt }: { deadlineAt: number | null }) {
+  const { t } = useLanguage();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export function CountdownTimer({ deadlineAt }: { deadlineAt: number | null }) {
       }`}
     >
       <Clock className="w-3.5 h-3.5 shrink-0" />
-      <span>{expired ? '48h window expired' : `${label} left`}</span>
+      <span>{expired ? t.windowExpired : `${label} ${t.timeLeftSuffix}`}</span>
     </div>
   );
 }

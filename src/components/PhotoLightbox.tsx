@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, X } from 'lucide-react';
 import { ChandoCommand } from '../types/chando';
+import { useLanguage } from '../i18n/LanguageContext';
 import { OfficialBadge } from './RankBadge';
 
 interface PhotoLightboxProps {
@@ -10,6 +11,7 @@ interface PhotoLightboxProps {
 }
 
 export function PhotoLightbox({ command, onClose }: PhotoLightboxProps) {
+  const { t } = useLanguage();
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -60,7 +62,7 @@ export function PhotoLightbox({ command, onClose }: PhotoLightboxProps) {
                 <OfficialBadge username={command.commanderUsername} size="sm" />
               </Link>
               <span className="font-mono truncate">@{command.commanderUsername}</span>
-              <span className="shrink-0">commanded</span>
+              <span className="shrink-0">{t.commandedVerb}</span>
             </div>
 
             <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#E7E9EA] shrink-0">

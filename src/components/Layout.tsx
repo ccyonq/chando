@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
-  BookOpen,
   Compass,
+  Globe,
   LogOut,
   Search,
   User as UserIcon,
 } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { getTotalProfileExp, normalizeUsername } from '../utils/gamification';
 import { Avatar } from './Avatar';
 import { OfficialBadge, RankBadge } from './RankBadge';
@@ -27,6 +28,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     toast,
   } = useChando();
 
+  const { lang, toggleLang, t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [jumpHandle, setJumpHandle] = useState('');
@@ -34,7 +36,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const myProfilePath = currentProfile ? `/${currentProfile.username}` : '/';
   const isDiscoverActive = location.pathname === '/' || location.pathname === '/discover';
   const isNotificationsActive = location.pathname === '/notifications';
-  const isGuideActive = location.pathname === '/guide';
   const isMyProfileActive =
     Boolean(currentProfile) && location.pathname === `/${currentProfile?.username}`;
 
@@ -48,8 +49,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-black text-[#E7E9EA]">
-      {/* Mobile Compact Top Header (52px height — respects 15% sticky budget with 56px bottom nav) */}
-      <header className="lg:hidden sticky top-0 z-30 h-[52px] bg-black/90 backdrop-blur-md border-b border-[#2F3336] px-4 flex items-center justify-between gap-4">
+      {/* Mobile Compact Top Header (52px height) */}
+      <header className="lg:hidden sticky top-0 z-30 h-[52px] bg-black/90 backdrop-blur-md border-b border-[#2F3336] px-4 flex items-center justify-between gap-3">
         <Link
           to="/"
           className="font-display font-extrabold text-xl tracking-tight text-[#D4FF2A] whitespace-nowrap shrink-0"
@@ -58,13 +59,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </Link>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={toggleLang}
+            aria-label={lang === 'th' ? 'Switch to English' : 'เปลี่ยนเป็นภาษาไทย'}
+            className="min-h-[34px] px-2.5 py-1 rounded-full border border-[#2F3336] bg-[#0D0F12] text-[11px] font-semibold text-[#E7E9EA] hover:border-[#D4FF2A]/70 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <Globe className="w-3 h-3 text-[#D4FF2A]" />
+            <span>{t.langToggleLabel}</span>
+          </button>
+
           {currentProfile ? (
             <Link
               to={`/${currentProfile.username}`}
-              className="inline-flex items-center gap-2 min-h-[40px] px-2.5 rounded-full hover:bg-[#16181C] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-2 rounded-full hover:bg-[#16181C] transition-colors"
             >
               <Avatar src={currentProfile.avatarUrl} name={currentProfile.displayName} size="xs" />
-              <span className="text-xs font-mono text-[#E7E9EA] truncate max-w-[110px]">
+              <span className="text-xs font-mono text-[#E7E9EA] truncate max-w-[100px]">
                 @{currentProfile.username}
               </span>
               <OfficialBadge username={currentProfile.username} size="sm" />
@@ -75,7 +86,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               onClick={openAuthModal}
               className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#D4FF2A] text-black font-semibold text-xs whitespace-nowrap shrink-0"
             >
-              Sign In
+              {t.signIn}
             </button>
           )}
         </div>
@@ -86,12 +97,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {/* LEFT SIDEBAR (Desktop) */}
         <aside className="hidden lg:flex flex-col justify-between w-[240px] shrink-0 sticky top-0 h-screen px-4 py-5">
           <div className="space-y-6">
-            <Link
-              to="/"
-              className="inline-block px-3 font-display font-extrabold text-2xl tracking-tight text-[#D4FF2A] whitespace-nowrap"
-            >
-              CHANDO
-            </Link>
+            <div className="flex items-center justify-between px-3">
+              <Link
+                to="/"
+                className="font-display font-extrabold text-2xl tracking-tight text-[#D4FF2A] whitespace-nowrap"
+              >
+                CHANDO
+              </Link>
+              <button
+                type="button"
+                onClick={toggleLang}
+                aria-label={lang === 'th' ? 'Switch to English' : 'เปลี่ยนเป็นภาษาไทย'}
+                className="px-2.5 py-1 rounded-full border border-[#2F3336] bg-[#0D0F12] text-[11px] font-semibold text-[#E7E9EA] hover:border-[#D4FF2A]/70 inline-flex items-center gap-1 transition-colors"
+              >
+                <Globe className="w-3 h-3 text-[#D4FF2A]" />
+                <span>{t.langToggleLabel}</span>
+              </button>
+            </div>
 
             <nav className="space-y-1" aria-label="Primary navigation">
               <Link
@@ -103,7 +125,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Compass className="w-5 h-5 shrink-0" />
-                <span>Discover</span>
+                <span>{t.navDiscover}</span>
               </Link>
 
               <button
@@ -116,7 +138,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <UserIcon className="w-5 h-5 shrink-0" />
-                <span>My Profile</span>
+                <span>{t.navMyProfile}</span>
               </button>
 
               <Link
@@ -129,25 +151,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 <span className="flex items-center gap-3.5">
                   <Bell className="w-5 h-5 shrink-0" />
-                  <span>Alerts</span>
+                  <span>{t.navAlerts}</span>
                 </span>
                 {unreadNotificationsCount > 0 && (
                   <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D4FF2A] text-black font-mono text-[11px] font-bold flex items-center justify-center tabular-nums">
                     {unreadNotificationsCount}
                   </span>
                 )}
-              </Link>
-
-              <Link
-                to="/guide"
-                className={`flex items-center gap-3.5 px-3 py-3 rounded-full text-[15px] transition-colors whitespace-nowrap ${
-                  isGuideActive
-                    ? 'font-bold text-[#E7E9EA] bg-[#16181C]'
-                    : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
-                }`}
-              >
-                <BookOpen className="w-5 h-5 shrink-0" />
-                <span>Setup & Rules</span>
               </Link>
             </nav>
 
@@ -157,7 +167,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 onClick={openAuthModal}
                 className="w-full min-h-[46px] rounded-full bg-[#D4FF2A] text-black font-bold text-sm hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                Claim @handle
+                {t.claimHandle}
               </button>
             )}
           </div>
@@ -169,7 +179,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <div className="rounded-2xl border border-[#2F3336] bg-[#0D0F12] p-3 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-[#D4FF2A]">
-                      Sandbox Switcher
+                      {t.sandboxSwitcher}
                     </span>
                     {firebaseReady && (
                       <button
@@ -177,7 +187,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         onClick={exitDemoMode}
                         className="text-[11px] text-[#71767B] hover:text-[#E7E9EA] underline"
                       >
-                        Live
+                        {t.liveLabel}
                       </button>
                     )}
                   </div>
@@ -228,8 +238,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={signOut}
-                  aria-label="Sign out"
-                  title="Sign out"
+                  aria-label={t.signOut}
+                  title={t.signOut}
                   className="w-9 h-9 rounded-full hover:bg-[#16181C] text-[#71767B] hover:text-[#E7E9EA] flex items-center justify-center shrink-0 transition-colors"
                 >
                   <LogOut className="w-4 h-4" />
@@ -241,10 +251,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {/* CENTER SINGLE-COLUMN FEED (Max-Width 600px, X.com Signature Rail) */}
         <main className="w-full max-w-[600px] min-h-screen sm:border-x border-[#2F3336] pb-20 lg:pb-10">
-          {/* Mobile Sandbox Persona Switcher Bar (Only shown in Sandbox Mode on Mobile) */}
+          {/* Mobile Sandbox Persona Switcher Bar */}
           {isDemoMode && currentProfile && (
             <div className="lg:hidden px-4 py-2 border-b border-[#2F3336] bg-[#0D0F12] flex items-center justify-between gap-2 text-xs">
-              <span className="text-[#71767B] whitespace-nowrap">Sandbox:</span>
+              <span className="text-[#71767B] whitespace-nowrap">{t.sandboxShort}</span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -282,26 +292,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
               type="text"
               value={jumpHandle}
               onChange={(e) => setJumpHandle(e.target.value)}
-              placeholder="Jump to @username"
-              aria-label="Jump to username"
+              placeholder={t.jumpPlaceholder}
+              aria-label={t.jumpPlaceholder}
               className="w-full rounded-full bg-[#16181C] border border-[#2F3336] pl-10 pr-4 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
             />
           </form>
 
-          {/* How Chando Works */}
+          {/* How CHANDO Works */}
           <div className="rounded-2xl border border-[#2F3336] bg-[#0D0F12] p-4 space-y-2.5">
             <h2 className="font-display font-bold text-sm text-[#E7E9EA]">
-              The Chando Rulebook
+              {t.rulebookTitle}
             </h2>
             <ul className="space-y-2 text-xs text-[#71767B] leading-relaxed">
               <li>
-                <strong className="text-[#E7E9EA]">01. Visitors command.</strong> Profile owners cannot post text updates to their own feed.
+                <strong className="text-[#E7E9EA]">{t.rule1Title}</strong> {t.rule1Body}
               </li>
               <li>
-                <strong className="text-[#E7E9EA]">02. Proof photos only.</strong> Reply exclusively with a compressed photo—zero text replies.
+                <strong className="text-[#E7E9EA]">{t.rule2Title}</strong> {t.rule2Body}
               </li>
               <li>
-                <strong className="text-[#E7E9EA]">03. 48-hour clock.</strong> Click Will Do to lock in a dare and beat the live countdown.
+                <strong className="text-[#E7E9EA]">{t.rule3Title}</strong> {t.rule3Body}
               </li>
             </ul>
           </div>
@@ -309,7 +319,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {/* Active Doers */}
           <div className="rounded-2xl border border-[#2F3336] bg-[#0D0F12] p-4 space-y-3">
             <h2 className="font-display font-bold text-sm text-[#E7E9EA]">
-              Active Doers
+              {t.activeDoers}
             </h2>
             <div className="space-y-3">
               {profiles.slice(0, 5).map((p) => (
@@ -336,12 +346,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </aside>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation Bar (56px height, >=44px touch targets) */}
+      {/* Mobile Fixed Bottom Navigation Bar (3 tabs: Discover, Profile, Alerts) */}
       <nav
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-black/95 backdrop-blur-md border-t border-[#2F3336] pb-safe"
       >
-        <div className="grid grid-cols-4 h-[56px] max-w-[600px] mx-auto">
+        <div className="grid grid-cols-3 h-[56px] max-w-[600px] mx-auto">
           <Link
             to="/"
             className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] ${
@@ -349,7 +359,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             }`}
           >
             <Compass className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Discover</span>
+            <span className="text-[10px] font-medium">{t.navDiscover}</span>
           </Link>
 
           <button
@@ -360,7 +370,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             }`}
           >
             <UserIcon className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Profile</span>
+            <span className="text-[10px] font-medium">{t.navProfile}</span>
           </button>
 
           <Link
@@ -377,17 +387,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </span>
               )}
             </div>
-            <span className="text-[10px] font-medium">Alerts</span>
-          </Link>
-
-          <Link
-            to="/guide"
-            className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] ${
-              isGuideActive ? 'text-[#D4FF2A]' : 'text-[#71767B]'
-            }`}
-          >
-            <BookOpen className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Setup</span>
+            <span className="text-[10px] font-medium">{t.navAlerts}</span>
           </Link>
         </div>
       </nav>

@@ -518,16 +518,20 @@ export async function fetchUserLikedCommandIds(
   const liked = new Set<string>();
   if (!db || !likerUid || commandIds.length === 0) return liked;
 
-  await Promise.all(
-    commandIds.slice(0, 30).map(async (cmdId) => {
-      try {
-        const snap = await getDoc(doc(db!, 'commands', cmdId, 'likes', likerUid));
-        if (snap.exists()) liked.add(cmdId);
-      } catch {
-        // Ignore individual read skips
-      }
-    })
-  );
+  const uniqueIds = Array.from(new Set(commandIds));
+  for (let i = 0; i < uniqueIds.length; i += 30) {
+    const chunk = uniqueIds.slice(i, i + 30);
+    await Promise.all(
+      chunk.map(async (cmdId) => {
+        try {
+          const snap = await getDoc(doc(db!, 'commands', cmdId, 'likes', likerUid));
+          if (snap.exists()) liked.add(cmdId);
+        } catch {
+          // Ignore individual read skips
+        }
+      })
+    );
+  }
   return liked;
 }
 
@@ -535,48 +539,61 @@ export async function toggleLikeCommandAtomic(params: {
   command: ChandoCommand;
   liker: ChandoProfile;
   currentlyLiked: boolean;
-}): Promise<{ liked: boolean; ownerLeveledUpTo?: number }> {
+}): Promise<{ liked: boolean; likesCount: number; ownerLeveledUpTo?: number }> {
   if (!db) throw new Error('Firestore is not configured.');
-  const { command, liker, currentlyLiked } = params;
+  const { command, liker } = params;
   if (liker.uid === command.ownerUid) {
     throw new Error('Owners cannot like their own proof to prevent EXP farming.');
   }
 
-  const ownerProfile = await fetchProfileByUid(command.ownerUid);
-  const commanderProfile = await fetchProfileByUid(command.commanderUid);
-  if (!ownerProfile || !commanderProfile) {
-    throw new Error('Could not resolve creator or commander profile.');
-  }
-
-  const now = serverTimestamp();
   const likeDocRef = doc(db, 'commands', command.id, 'likes', liker.uid);
   const cmdDocRef = doc(db, 'commands', command.id);
-  const ownerRef = doc(db, 'profiles', ownerProfile.uid);
-  const commanderRef = doc(db, 'profiles', commanderProfile.uid);
-
-  const prevOwnerTotalExp = getTotalProfileExp(ownerProfile);
-  const nextOwnerExp = currentlyLiked
-    ? Math.max(0, ownerProfile.ownerExp - EXP_PER_LIKE_OWNER)
-    : ownerProfile.ownerExp + EXP_PER_LIKE_OWNER;
-  const nextOwnerTotalExp = nextOwnerExp + ownerProfile.commanderExp;
-  const prevOwnerLevel = calculateLevelProgress(prevOwnerTotalExp).level;
-  const nextOwnerLevel = calculateLevelProgress(nextOwnerTotalExp).level;
-
-  const prevCommanderTotalExp = getTotalProfileExp(commanderProfile);
-  const nextCommanderExp = currentlyLiked
-    ? Math.max(0, commanderProfile.commanderExp - EXP_PER_LIKE_COMMANDER)
-    : commanderProfile.commanderExp + EXP_PER_LIKE_COMMANDER;
-  const nextCommanderTotalExp = commanderProfile.ownerExp + nextCommanderExp;
-  const prevCommanderLevel = calculateLevelProgress(prevCommanderTotalExp).level;
-  const nextCommanderLevel = calculateLevelProgress(nextCommanderTotalExp).level;
+  const ownerRef = doc(db, 'profiles', command.ownerUid);
+  const commanderRef = doc(db, 'profiles', command.commanderUid);
 
   try {
+    const [cmdSnap, likeSnap, ownerProfile, commanderProfile] = await Promise.all([
+      getDoc(cmdDocRef),
+      getDoc(likeDocRef),
+      fetchProfileByUid(command.ownerUid),
+      fetchProfileByUid(command.commanderUid),
+    ]);
+
+    if (!cmdSnap.exists()) {
+      throw new Error('Command proof could not be found.');
+    }
+    if (!ownerProfile) {
+      throw new Error('Could not resolve creator profile.');
+    }
+
+    const cmdData = cmdSnap.data();
+    const serverLiked = likeSnap.exists();
+    const serverLikesCount =
+      typeof cmdData.likesCount === 'number' ? cmdData.likesCount : command.likesCount;
+
+    const now = serverTimestamp();
+
+    const prevOwnerTotalExp = getTotalProfileExp(ownerProfile);
+    const canDecrementOwner = ownerProfile.ownerExp >= EXP_PER_LIKE_OWNER;
+    const nextOwnerExp = serverLiked
+      ? canDecrementOwner
+        ? ownerProfile.ownerExp - EXP_PER_LIKE_OWNER
+        : ownerProfile.ownerExp
+      : ownerProfile.ownerExp + EXP_PER_LIKE_OWNER;
+    const nextOwnerTotalExp = nextOwnerExp + ownerProfile.commanderExp;
+    const prevOwnerLevel = calculateLevelProgress(prevOwnerTotalExp).level;
+    const nextOwnerLevel = calculateLevelProgress(nextOwnerTotalExp).level;
+
+    const nextLikesCount = serverLiked
+      ? Math.max(0, serverLikesCount - 1)
+      : serverLikesCount + 1;
+
     const batch = writeBatch(db);
 
-    if (currentlyLiked) {
+    if (serverLiked) {
       batch.delete(likeDocRef);
       batch.update(cmdDocRef, {
-        likesCount: Math.max(0, command.likesCount - 1),
+        likesCount: nextLikesCount,
         updatedAt: now,
       });
     } else {
@@ -586,26 +603,58 @@ export async function toggleLikeCommandAtomic(params: {
         createdAt: now,
       });
       batch.update(cmdDocRef, {
-        likesCount: command.likesCount + 1,
+        likesCount: nextLikesCount,
         updatedAt: now,
       });
     }
 
-    batch.update(ownerRef, {
-      ownerExp: nextOwnerExp,
-      lastExpCommandId: command.id,
-      updatedAt: now,
-    });
-
-    if (commanderProfile.uid !== ownerProfile.uid) {
-      batch.update(commanderRef, {
-        commanderExp: nextCommanderExp,
+    if (!serverLiked || canDecrementOwner) {
+      batch.update(ownerRef, {
+        ownerExp: nextOwnerExp,
         lastExpCommandId: command.id,
         updatedAt: now,
       });
     }
 
-    if (!currentlyLiked && nextOwnerLevel > prevOwnerLevel) {
+    if (commanderProfile && commanderProfile.uid !== ownerProfile.uid) {
+      const prevCommanderTotalExp = getTotalProfileExp(commanderProfile);
+      const canDecrementCommander =
+        commanderProfile.commanderExp >= EXP_PER_LIKE_COMMANDER;
+      const nextCommanderExp = serverLiked
+        ? canDecrementCommander
+          ? commanderProfile.commanderExp - EXP_PER_LIKE_COMMANDER
+          : commanderProfile.commanderExp
+        : commanderProfile.commanderExp + EXP_PER_LIKE_COMMANDER;
+      const nextCommanderTotalExp = commanderProfile.ownerExp + nextCommanderExp;
+      const prevCommanderLevel = calculateLevelProgress(prevCommanderTotalExp).level;
+      const nextCommanderLevel = calculateLevelProgress(nextCommanderTotalExp).level;
+
+      if (!serverLiked || canDecrementCommander) {
+        batch.update(commanderRef, {
+          commanderExp: nextCommanderExp,
+          lastExpCommandId: command.id,
+          updatedAt: now,
+        });
+      }
+
+      if (!serverLiked && nextCommanderLevel > prevCommanderLevel) {
+        const cmdLevelNotifId = generateId('ntf');
+        const cmdRankName = calculateLevelProgress(nextCommanderTotalExp).rank.name;
+        batch.set(doc(db, 'notifications', cmdLevelNotifId), {
+          recipientUid: commanderProfile.uid,
+          actorUid: liker.uid,
+          actorUsername: liker.username,
+          type: 'level_up',
+          commandId: command.id,
+          commandText: command.text,
+          message: `Level Up! You reached Lv.${nextCommanderLevel} (${cmdRankName}) from Commander EXP.`,
+          read: false,
+          createdAt: now,
+        });
+      }
+    }
+
+    if (!serverLiked && nextOwnerLevel > prevOwnerLevel) {
       const levelNotifId = generateId('ntf');
       const rankName = calculateLevelProgress(nextOwnerTotalExp).rank.name;
       batch.set(doc(db, 'notifications', levelNotifId), {
@@ -621,30 +670,11 @@ export async function toggleLikeCommandAtomic(params: {
       });
     }
 
-    if (
-      !currentlyLiked &&
-      commanderProfile.uid !== ownerProfile.uid &&
-      nextCommanderLevel > prevCommanderLevel
-    ) {
-      const cmdLevelNotifId = generateId('ntf');
-      const cmdRankName = calculateLevelProgress(nextCommanderTotalExp).rank.name;
-      batch.set(doc(db, 'notifications', cmdLevelNotifId), {
-        recipientUid: commanderProfile.uid,
-        actorUid: liker.uid,
-        actorUsername: liker.username,
-        type: 'level_up',
-        commandId: command.id,
-        commandText: command.text,
-        message: `Level Up! You reached Lv.${nextCommanderLevel} (${cmdRankName}) from Commander EXP.`,
-        read: false,
-        createdAt: now,
-      });
-    }
-
     await batch.commit();
     return {
-      liked: !currentlyLiked,
-      ownerLeveledUpTo: !currentlyLiked && nextOwnerLevel > prevOwnerLevel ? nextOwnerLevel : undefined,
+      liked: !serverLiked,
+      likesCount: nextLikesCount,
+      ownerLeveledUpTo: !serverLiked && nextOwnerLevel > prevOwnerLevel ? nextOwnerLevel : undefined,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `commands/${command.id}/likes/${liker.uid}`);

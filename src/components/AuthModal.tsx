@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Loader2, Mail, Play, RefreshCw, X } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { normalizeUsername, validateUsername } from '../utils/gamification';
 
 export function AuthModal() {
@@ -21,6 +22,7 @@ export function AuthModal() {
     enterDemoMode,
   } = useChando();
 
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -125,11 +127,12 @@ export function AuthModal() {
                 <Mail className="w-5 h-5" />
               </div>
               <h2 className="text-xl font-display font-bold text-[#E7E9EA]">
-                Verify your email
+                {t.verifyEmailTitle}
               </h2>
               <p className="text-sm text-[#71767B] leading-relaxed">
-                We sent a verification link to <strong className="text-[#E7E9EA]">{firebaseUser?.email}</strong>.
-                Chando requires verified accounts to prevent spam commands and EXP manipulation.
+                {t.verifyEmailDescPrefix}{' '}
+                <strong className="text-[#E7E9EA]">{firebaseUser?.email}</strong>.{' '}
+                {t.verifyEmailDescSuffix}
               </p>
               <div className="flex flex-col gap-2.5 pt-2">
                 <button
@@ -138,14 +141,14 @@ export function AuthModal() {
                   className="min-h-[44px] w-full rounded-full bg-[#D4FF2A] text-black font-semibold text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
                 >
                   <RefreshCw className="w-4 h-4" />
-                  I verified — Continue
+                  {t.iVerifiedContinue}
                 </button>
                 <button
                   type="button"
                   onClick={resendVerificationEmail}
                   className="min-h-[44px] w-full rounded-full border border-[#2F3336] text-[#E7E9EA] font-medium text-sm hover:bg-[#16181C] transition-colors"
                 >
-                  Resend verification email
+                  {t.resendVerification}
                 </button>
               </div>
             </div>
@@ -154,16 +157,16 @@ export function AuthModal() {
             <form onSubmit={handleClaimHandle} className="space-y-4">
               <div>
                 <h2 className="text-xl font-display font-bold text-[#E7E9EA]">
-                  Claim your @handle
+                  {t.claimYourHandle}
                 </h2>
                 <p className="mt-1 text-sm text-[#71767B]">
-                  Your profile link will be shareable everywhere. Visitors command you; you reply with proof photos only.
+                  {t.claimHandleDesc}
                 </p>
               </div>
 
               <div>
                 <label htmlFor="claim-username" className="block text-xs font-medium text-[#71767B] mb-1.5">
-                  Unique Username
+                  {t.uniqueUsername}
                 </label>
                 <div className="flex items-center rounded-xl border border-[#2F3336] bg-black px-3.5 focus-within:border-[#D4FF2A]">
                   <span className="text-[#71767B] font-mono text-sm">@</span>
@@ -182,7 +185,7 @@ export function AuthModal() {
 
               <div>
                 <label htmlFor="claim-displayname" className="block text-xs font-medium text-[#71767B] mb-1.5">
-                  Display Name
+                  {t.displayNameLabel}
                 </label>
                 <input
                   id="claim-displayname"
@@ -191,7 +194,7 @@ export function AuthModal() {
                   maxLength={50}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder={firebaseUser?.displayName || 'Your Name'}
+                  placeholder={firebaseUser?.displayName || t.displayNameLabel}
                   className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
                 />
               </div>
@@ -199,7 +202,7 @@ export function AuthModal() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label htmlFor="claim-bio" className="text-xs font-medium text-[#71767B]">
-                    Short Bio
+                    {t.shortBioLabel}
                   </label>
                   <span className="text-xs text-[#71767B] font-mono tabular-nums">
                     {bio.length}/160
@@ -211,7 +214,7 @@ export function AuthModal() {
                   maxLength={160}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  placeholder="Tell visitors what kind of dares you love doing..."
+                  placeholder={t.bioPlaceholder}
                   className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
                 />
               </div>
@@ -224,7 +227,7 @@ export function AuthModal() {
                 className="min-h-[46px] w-full rounded-full bg-[#D4FF2A] text-black font-bold text-sm inline-flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition-opacity"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                Launch My Profile
+                {t.launchProfile}
               </button>
             </form>
           ) : (
@@ -232,10 +235,10 @@ export function AuthModal() {
             <div className="space-y-5">
               <div>
                 <h2 className="text-xl font-display font-bold text-[#E7E9EA]">
-                  {mode === 'signin' ? 'Sign in to Chando' : 'Create your Chando account'}
+                  {mode === 'signin' ? t.signInTitle : t.createAccountTitle}
                 </h2>
                 <p className="mt-1 text-sm text-[#71767B]">
-                  Claim your unique @handle or command other creators.
+                  {t.authSubtitle}
                 </p>
               </div>
 
@@ -252,12 +255,12 @@ export function AuthModal() {
                     ) : (
                       <span className="font-bold text-base">G</span>
                     )}
-                    Continue with Google
+                    {t.continueWithGoogle}
                   </button>
 
                   <div className="flex items-center gap-3">
                     <div className="h-px flex-1 bg-[#2F3336]" />
-                    <span className="text-xs text-[#71767B]">or with email</span>
+                    <span className="text-xs text-[#71767B]">{t.orWithEmail}</span>
                     <div className="h-px flex-1 bg-[#2F3336]" />
                   </div>
 
@@ -267,7 +270,7 @@ export function AuthModal() {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Email address"
+                      placeholder={t.emailPlaceholder}
                       className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
                     />
                     <input
@@ -276,7 +279,7 @@ export function AuthModal() {
                       minLength={6}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Password (min 6 characters)"
+                      placeholder={t.passwordPlaceholder}
                       className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-3 text-base sm:text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none"
                     />
                     {error && <p className="text-xs text-[#F4212E] leading-relaxed">{error}</p>}
@@ -285,7 +288,7 @@ export function AuthModal() {
                       disabled={busy}
                       className="min-h-[46px] w-full rounded-full bg-[#D4FF2A] text-black font-bold text-sm hover:opacity-90 disabled:opacity-50 transition-opacity"
                     >
-                      {mode === 'signin' ? 'Sign In' : 'Create Account'}
+                      {mode === 'signin' ? t.signIn : t.createAccountBtn}
                     </button>
                   </form>
 
@@ -298,9 +301,7 @@ export function AuthModal() {
                       }}
                       className="text-xs text-[#71767B] hover:text-[#E7E9EA] transition-colors"
                     >
-                      {mode === 'signin'
-                        ? "Don't have an account? Create one"
-                        : 'Already have an account? Sign in'}
+                      {mode === 'signin' ? t.noAccountLink : t.haveAccountLink}
                     </button>
                   </div>
                 </>
@@ -313,10 +314,10 @@ export function AuthModal() {
                   className="min-h-[44px] w-full rounded-full border border-[#2F3336] bg-[#16181C] hover:border-[#D4FF2A]/70 text-[#E7E9EA] font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <Play className="w-4 h-4 text-[#D4FF2A]" />
-                  Try Interactive Sandbox Mode
+                  {t.tryInteractiveSandbox}
                 </button>
                 <p className="mt-2 text-[11px] text-[#71767B] text-center">
-                  Test both owner & visitor workflows instantly with switchable demo accounts.
+                  {t.sandboxDesc}
                 </p>
               </div>
             </div>

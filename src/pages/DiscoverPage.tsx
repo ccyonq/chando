@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Play, Search } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { ChandoCommand } from '../types/chando';
 import { calculateAcceptanceRate, getTotalProfileExp, normalizeUsername } from '../utils/gamification';
 import { Avatar } from '../components/Avatar';
@@ -20,6 +21,7 @@ export function DiscoverPage() {
     toggleLikeCommand,
   } = useChando();
 
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [shareCommand, setShareCommand] = useState<ChandoCommand | null>(null);
@@ -54,10 +56,10 @@ export function DiscoverPage() {
             className="text-2xl sm:text-3xl font-display font-extrabold tracking-tight text-[#E7E9EA] leading-tight"
             style={{ textWrap: 'balance' }}
           >
-            Visitors write the dares. You answer with photo proof only.
+            {t.heroTitle}
           </h1>
           <p className="text-sm text-[#71767B] leading-relaxed max-w-[52ch]">
-            Chando (ฉัน + Do) flips social feeds upside down: profile owners cannot post text updates—only prove they did what followers commanded.
+            {t.heroSubtitle}
           </p>
         </div>
 
@@ -67,7 +69,8 @@ export function DiscoverPage() {
               to={`/${currentProfile.username}`}
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm inline-flex items-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap"
             >
-              Open @{currentProfile.username}
+              {t.openProfilePrefix}
+              {currentProfile.username}
               <ArrowRight className="w-4 h-4" />
             </Link>
           ) : (
@@ -77,7 +80,7 @@ export function DiscoverPage() {
                 onClick={openAuthModal}
                 className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm inline-flex items-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                Claim Your @handle
+                {t.claimHandle}
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
@@ -86,7 +89,7 @@ export function DiscoverPage() {
                 className="min-h-[44px] px-4 py-2.5 rounded-full border border-[#2F3336] bg-[#0D0F12] text-[#E7E9EA] font-medium text-sm inline-flex items-center gap-2 hover:border-[#71767B] transition-colors whitespace-nowrap"
               >
                 <Play className="w-3.5 h-3.5 text-[#D4FF2A]" />
-                Try Sandbox
+                {t.trySandbox}
               </button>
             </>
           )}
@@ -100,8 +103,8 @@ export function DiscoverPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Open any profile by @username…"
-              aria-label="Open profile by username"
+              placeholder={t.searchProfilePlaceholder}
+              aria-label={t.searchProfilePlaceholder}
               className="w-full rounded-full bg-[#0D0F12] border border-[#2F3336] pl-10 pr-4 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
             />
           </div>
@@ -112,10 +115,10 @@ export function DiscoverPage() {
       <section className="px-4 py-4 border-b border-[#2F3336] space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
-            Featured Doers
+            {t.featuredDoers}
           </h2>
           <span className="text-xs text-[#71767B] font-mono tabular-nums">
-            {profiles.length} active
+            {profiles.length} {t.activeCountSuffix}
           </span>
         </div>
 
@@ -142,13 +145,13 @@ export function DiscoverPage() {
                 </div>
 
                 <p className="text-xs text-[#E7E9EA]/85 line-clamp-2 leading-relaxed">
-                  {p.bio || 'Ready for visitor commands.'}
+                  {p.bio || t.readyForCommands}
                 </p>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#2F3336]/70">
                   <RankBadge exp={getTotalProfileExp(p)} />
                   <span className="text-[11px] text-[#71767B] font-mono tabular-nums">
-                    {p.completedCount} done{rate !== null ? ` · ${rate}%` : ''}
+                    {p.completedCount} {t.doneLabel}{rate !== null ? ` · ${rate}%` : ''}
                   </span>
                 </div>
               </Link>
@@ -161,14 +164,14 @@ export function DiscoverPage() {
       <section>
         <div className="px-4 py-3 border-b border-[#2F3336] flex items-center justify-between">
           <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
-            Latest Photo Proofs
+            {t.latestPhotoProofs}
           </h2>
-          <span className="text-xs text-[#71767B]">Tap a handle to send a dare</span>
+          <span className="text-xs text-[#71767B]">{t.tapHandleHint}</span>
         </div>
 
         {completedFeed.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-[#71767B]">
-            No completed proofs yet. Claim your handle and share your profile link!
+            {t.noCompletedProofsYet}
           </div>
         ) : (
           completedFeed.map((cmd) => (

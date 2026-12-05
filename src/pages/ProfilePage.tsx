@@ -10,6 +10,7 @@ import {
   Send,
 } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { ChandoCommand, ChandoProfile } from '../types/chando';
 import {
   calculateAcceptanceRate,
@@ -49,6 +50,8 @@ export function ProfilePage() {
     toggleLikeCommand,
     showToast,
   } = useChando();
+
+  const { t } = useLanguage();
 
   const [loading, setLoading] = useState(true);
   const [fetchedProfile, setFetchedProfile] = useState<ChandoProfile | null>(null);
@@ -119,7 +122,7 @@ export function ProfilePage() {
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
-      showToast(`Copied link: #/${profile.username}`, 'success');
+      showToast(`#/${profile.username}`, 'success');
       window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       showToast(shareUrl);
@@ -145,7 +148,7 @@ export function ProfilePage() {
     return (
       <div className="px-6 py-20 flex flex-col items-center justify-center gap-3 text-[#71767B]">
         <Loader2 className="w-6 h-6 animate-spin text-[#D4FF2A]" />
-        <p className="text-sm">Loading @{normalizedTarget}…</p>
+        <p className="text-sm">{t.loadingProfile}{normalizedTarget}…</p>
       </div>
     );
   }
@@ -154,24 +157,24 @@ export function ProfilePage() {
     return (
       <div className="px-6 py-20 text-center space-y-4">
         <h1 className="text-2xl font-display font-bold text-[#E7E9EA]">
-          @{normalizedTarget || 'unknown'} not found
+          @{normalizedTarget || 'unknown'} {t.notFoundSuffix}
         </h1>
         <p className="text-sm text-[#71767B] max-w-xs mx-auto">
-          Nobody has claimed this Chando handle yet. You can claim it right now.
+          {t.notFoundDesc}
         </p>
         <div className="flex items-center justify-center gap-3 pt-2">
           <Link
             to="/"
             className="min-h-[44px] px-4 py-2.5 rounded-full border border-[#2F3336] text-sm font-medium text-[#E7E9EA] hover:bg-[#16181C] inline-flex items-center"
           >
-            Back to Discover
+            {t.backToDiscover}
           </Link>
           <button
             type="button"
             onClick={openAuthModal}
             className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm"
           >
-            Claim @{normalizedTarget}
+            {t.claimTargetPrefix}{normalizedTarget}
           </button>
         </div>
       </div>
@@ -188,7 +191,7 @@ export function ProfilePage() {
       <div className="sticky top-[52px] lg:top-0 z-20 bg-black/90 backdrop-blur-md border-b border-[#2F3336] px-4 py-2.5 flex items-center gap-4">
         <Link
           to="/"
-          aria-label="Back to Discover"
+          aria-label={t.backToDiscover}
           className="w-10 h-10 -ml-2 rounded-full hover:bg-[#16181C] flex items-center justify-center text-[#E7E9EA] transition-colors shrink-0"
         >
           <ArrowLeft className="w-5 h-5" />
@@ -199,7 +202,7 @@ export function ProfilePage() {
             <OfficialBadge username={profile.username} size="sm" />
           </h1>
           <p className="text-xs text-[#71767B] font-mono tabular-nums">
-            {profile.completedCount} completed proofs
+            {profile.completedCount} {t.completedProofsCount}
           </p>
         </div>
       </div>
@@ -217,17 +220,17 @@ export function ProfilePage() {
                 className="min-h-[40px] px-3.5 py-2 rounded-full border border-[#2F3336] text-xs font-semibold text-[#E7E9EA] hover:bg-[#16181C] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Edit3 className="w-3.5 h-3.5" />
-                Edit Profile
+                {t.editProfile}
               </button>
             )}
             <button
               type="button"
               onClick={handleCopyProfileLink}
-              aria-label="Share profile link"
+              aria-label={t.share}
               className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#D4FF2A] text-black text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-              {copiedLink ? 'Copied' : 'Share'}
+              {copiedLink ? t.copied : t.share}
             </button>
           </div>
         </div>
@@ -259,25 +262,27 @@ export function ProfilePage() {
               <strong className="text-[#E7E9EA] font-mono tabular-nums">
                 {profile.completedCount}
               </strong>{' '}
-              Completed
+              {t.completedStat}
             </span>
             <span aria-hidden="true">·</span>
             <span>
               <strong className="text-[#E7E9EA] font-mono tabular-nums">
                 {acceptanceRate !== null ? `${acceptanceRate}%` : '—'}
               </strong>{' '}
-              Acceptance Rate
+              {t.acceptanceRateStat}
             </span>
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs font-mono tabular-nums">
               <span className="text-[#E7E9EA] font-semibold">
-                Level {levelInfo.level} · {levelInfo.rank.name}
+                {t.levelPrefix} {levelInfo.level} · {levelInfo.rank.name}
               </span>
               <span className="text-[#71767B]">
                 {levelInfo.currentLevelExp}/{levelInfo.expRequiredForNext} EXP
-                {levelInfo.nextRank ? ` · Next rank Lv.${levelInfo.nextRank.minLevel}` : ' · Max Rank'}
+                {levelInfo.nextRank
+                  ? ` · ${t.nextRankPrefix}${levelInfo.nextRank.minLevel}`
+                  : ` · ${t.maxRank}`}
               </span>
             </div>
             <div
@@ -305,7 +310,7 @@ export function ProfilePage() {
         onUnpinProof={unpinProofFromHallOfFame}
         onEmptySlotClick={() => {
           setActiveTab('completed');
-          showToast('Tap Pin on any completed proof below.');
+          showToast(t.pinHelpToast);
         }}
       />
 
@@ -315,7 +320,7 @@ export function ProfilePage() {
           <div className="flex items-start gap-3 text-xs text-[#71767B] leading-relaxed">
             <Lock className="w-4 h-4 text-[#D4FF2A] shrink-0 mt-0.5" />
             <p>
-              <strong className="text-[#E7E9EA]">Your feed is visitor-commanded.</strong> Profile owners cannot post text updates here. Share your link so friends can send dares—then answer exclusively with photo proof.
+              <strong className="text-[#E7E9EA]">{t.visitorCommandedTitle}</strong> {t.visitorCommandedBody}
             </p>
           </div>
         ) : (
@@ -325,7 +330,7 @@ export function ProfilePage() {
                 htmlFor="visitor-command-input"
                 className="text-xs font-semibold text-[#E7E9EA]"
               >
-                Command @{profile.username}
+                {t.commandTargetPrefix}{profile.username}
               </label>
               <span
                 className={`text-xs font-mono tabular-nums ${
@@ -342,15 +347,15 @@ export function ProfilePage() {
               maxLength={200}
               value={commandInput}
               onChange={(e) => setCommandInput(e.target.value)}
-              placeholder={`Dare @${profile.username} to do something creative…`}
+              placeholder={`${t.commandPlaceholderPrefix}${profile.username}${t.commandPlaceholderSuffix}`}
               className="w-full rounded-2xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none resize-none"
             />
 
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11px] text-[#71767B]">
                 {currentProfile
-                  ? `Posting as @${currentProfile.username} (+5 EXP per like)`
-                  : 'Sign in or try Sandbox Mode to post'}
+                  ? `${t.postingAsPrefix}${currentProfile.username}${t.postingAsSuffix}`
+                  : t.signInToPost}
               </span>
               <button
                 type="submit"
@@ -362,7 +367,7 @@ export function ProfilePage() {
                 ) : (
                   <Send className="w-3.5 h-3.5" />
                 )}
-                Send Command
+                {t.sendCommand}
               </button>
             </div>
           </form>
@@ -377,9 +382,9 @@ export function ProfilePage() {
       >
         {(
           [
-            { id: 'completed', label: 'Completed', count: completedCommands.length },
-            { id: 'in_progress', label: 'In Progress', count: inProgressCommands.length },
-            { id: 'pending', label: 'Pending', count: pendingCommands.length },
+            { id: 'completed', label: t.tabCompleted, count: completedCommands.length },
+            { id: 'in_progress', label: t.tabInProgress, count: inProgressCommands.length },
+            { id: 'pending', label: t.tabPending, count: pendingCommands.length },
           ] as const
         ).map((tab) => {
           const active = activeTab === tab.id;
@@ -414,7 +419,7 @@ export function ProfilePage() {
           <>
             {completedCommands.length === 0 ? (
               <div className="px-6 py-14 text-center text-sm text-[#71767B]">
-                No completed proofs yet. Accept a pending dare and upload a photo to get started!
+                {t.emptyCompleted}
               </div>
             ) : (
               completedCommands.map((cmd) => (
@@ -437,7 +442,7 @@ export function ProfilePage() {
           <>
             {inProgressCommands.length === 0 ? (
               <div className="px-6 py-14 text-center text-sm text-[#71767B]">
-                No dares currently on the 48-hour clock.
+                {t.emptyInProgress}
               </div>
             ) : (
               inProgressCommands.map((cmd) => (
@@ -458,8 +463,8 @@ export function ProfilePage() {
             {pendingCommands.length === 0 ? (
               <div className="px-6 py-14 text-center text-sm text-[#71767B]">
                 {isOwner
-                  ? 'Your queue is clear. Share your profile link to collect new dares!'
-                  : `No pending commands waiting for @${profile.username}. Be the first to send one above!`}
+                  ? t.emptyPendingOwner
+                  : `${t.emptyPendingVisitorPrefix}${profile.username}${t.emptyPendingVisitorSuffix}`}
               </div>
             ) : (
               pendingCommands.map((cmd) => (
@@ -480,7 +485,7 @@ export function ProfilePage() {
               <div className="border-t border-[#2F3336]">
                 <div className="px-4 py-2.5 bg-[#0D0F12] border-b border-[#2F3336] flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#71767B]">
-                    Declined Dares (Won&apos;t Do)
+                    {t.declinedHeader}
                   </span>
                   <span className="text-xs font-mono tabular-nums text-[#71767B]">
                     {declinedCommands.length}

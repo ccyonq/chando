@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pin, Trash2 } from 'lucide-react';
 import { ChandoCommand } from '../types/chando';
+import { useLanguage } from '../i18n/LanguageContext';
 import { PhotoLightbox } from './PhotoLightbox';
 
 interface HallOfFameGridProps {
@@ -18,6 +19,7 @@ export function HallOfFameGrid({
   onUnpinProof,
   onEmptySlotClick,
 }: HallOfFameGridProps) {
+  const { t } = useLanguage();
   const [unpinningUrl, setUnpinningUrl] = useState<string | null>(null);
   const [selectedCommand, setSelectedCommand] = useState<ChandoCommand | null>(null);
 
@@ -57,10 +59,10 @@ export function HallOfFameGrid({
     <section className="px-4 py-4 border-b border-[#2F3336]">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
-          Hall of Fame
+          {t.hallOfFame}
         </h2>
         <span className="text-xs text-[#71767B] font-mono tabular-nums">
-          {pinnedCommands.length}/3 pinned
+          {pinnedCommands.length}/3 {t.pinnedSuffix}
         </span>
       </div>
 
@@ -122,7 +124,7 @@ export function HallOfFameGrid({
               className="aspect-square rounded-xl border border-dashed border-[#2F3336] bg-[#0D0F12] hover:border-[#D4FF2A]/60 hover:bg-[#16181C] flex flex-col items-center justify-center gap-1.5 text-[#71767B] hover:text-[#E7E9EA] px-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4FF2A]"
             >
               <Pin className="w-4 h-4" />
-              <span className="text-[11px] font-medium leading-tight">Pin completed</span>
+              <span className="text-[11px] font-medium leading-tight">{t.pinCompletedSlot}</span>
             </button>
           );
         })}

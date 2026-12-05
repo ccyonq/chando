@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { ChandoCommand } from '../types/chando';
+import { useLanguage } from '../i18n/LanguageContext';
 import { formatRelativeTime } from '../utils/gamification';
 import {
   compressImageUnder300KB,
@@ -52,6 +53,7 @@ export function CommandCard({
   onPinToHallOfFame,
   onOpenShareCard,
 }: CommandCardProps) {
+  const { t } = useLanguage();
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [pendingProof, setPendingProof] = useState<CompressedImageResult | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -136,7 +138,7 @@ export function CommandCard({
 
           {showOwnerHeader && (
             <div className="mt-0.5 text-xs text-[#71767B] flex items-center gap-1 flex-wrap">
-              <span>Commanded</span>
+              <span>{t.commandedPrefix}</span>
               <Link
                 to={`/${command.ownerUsername}`}
                 className="text-[#E7E9EA] hover:text-[#D4FF2A] font-medium transition-colors inline-flex items-center gap-1"
@@ -174,7 +176,7 @@ export function CommandCard({
                 ) : (
                   <div className="h-56 flex flex-col items-center justify-center gap-2 text-[#71767B]">
                     <Camera className="w-6 h-6" />
-                    <span className="text-xs">Proof photo unavailable</span>
+                    <span className="text-xs">{t.proofUnavailable}</span>
                   </div>
                 )}
               </div>
@@ -207,7 +209,7 @@ export function CommandCard({
                     className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-medium text-[#71767B] hover:text-[#D4FF2A] transition-colors whitespace-nowrap shrink-0"
                   >
                     <Share2 className="w-4 h-4" />
-                    <span>Share Card</span>
+                    <span>{t.shareCard}</span>
                   </button>
 
                   {isOwner && onPinToHallOfFame && (
@@ -224,13 +226,13 @@ export function CommandCard({
                       }`}
                     >
                       <Pin className="w-3.5 h-3.5" />
-                      <span>{isPinnedInHallOfFame ? 'Pinned' : 'Pin'}</span>
+                      <span>{isPinnedInHallOfFame ? t.pinned : t.pin}</span>
                     </button>
                   )}
                 </div>
 
                 <span className="text-[11px] text-[#71767B] font-mono tabular-nums hidden sm:inline">
-                  +10 Owner · +5 Cmd EXP / like
+                  {t.expPerLikeHint}
                 </span>
               </div>
             </div>
@@ -242,7 +244,7 @@ export function CommandCard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CountdownTimer deadlineAt={command.deadlineAt} />
                 <span className="text-xs text-[#71767B]">
-                  Accepted · Photo proof only
+                  {t.acceptedProofOnly}
                 </span>
               </div>
 
@@ -268,7 +270,7 @@ export function CommandCard({
                       ) : (
                         <ImagePlus className="w-4 h-4" />
                       )}
-                      Upload Proof Photo
+                      {t.uploadProofPhoto}
                     </button>
                   ) : (
                     <div className="rounded-2xl border border-[#2F3336] bg-[#0D0F12] p-3 space-y-3">
@@ -281,7 +283,7 @@ export function CommandCard({
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs text-[#71767B] font-mono tabular-nums">
-                          Optimized {formatBytes(pendingProof.sizeBytes)} · {pendingProof.width}×{pendingProof.height} · No text reply
+                          {t.optimizedLabel} {formatBytes(pendingProof.sizeBytes)} · {pendingProof.width}×{pendingProof.height} · {t.noTextReply}
                         </span>
                         <div className="flex items-center gap-2">
                           <button
@@ -290,7 +292,7 @@ export function CommandCard({
                             disabled={busyAction === 'proof'}
                             className="min-h-[40px] px-3.5 py-2 rounded-full border border-[#2F3336] text-xs font-medium text-[#E7E9EA] hover:bg-[#16181C] transition-colors whitespace-nowrap"
                           >
-                            Cancel
+                            {t.cancel}
                           </button>
                           <button
                             type="button"
@@ -301,7 +303,7 @@ export function CommandCard({
                             {busyAction === 'proof' && (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             )}
-                            Publish Proof
+                            {t.publishProof}
                           </button>
                         </div>
                       </div>
@@ -329,7 +331,7 @@ export function CommandCard({
                       ) : (
                         <Check className="w-4 h-4" />
                       )}
-                      Will Do
+                      {t.willDo}
                     </button>
 
                     <button
@@ -343,7 +345,7 @@ export function CommandCard({
                       ) : (
                         <X className="w-4 h-4" />
                       )}
-                      Won&apos;t Do
+                      {t.wontDo}
                     </button>
                   </div>
 
@@ -353,7 +355,7 @@ export function CommandCard({
                     onClick={() =>
                       onSilentTrash && runAction('trash', () => onSilentTrash(command))
                     }
-                    title="Silent Trash — deletes with no notification and no public trace"
+                    title="Silent Trash"
                     aria-label="Silent Trash command"
                     className="min-h-[44px] min-w-[44px] rounded-full text-[#71767B] hover:text-[#F4212E] hover:bg-[#F4212E]/10 flex items-center justify-center transition-colors"
                   >
@@ -366,7 +368,7 @@ export function CommandCard({
                 </div>
               ) : (
                 <p className="text-xs text-[#71767B]">
-                  Waiting for @{command.ownerUsername}&apos;s decision
+                  {t.waitingForPrefix}{command.ownerUsername}{t.waitingForSuffix}
                 </p>
               )}
             </div>
@@ -376,7 +378,7 @@ export function CommandCard({
           {command.status === 'declined' && (
             <div className="mt-2.5 flex items-center gap-1.5 text-xs text-[#F4212E] font-medium">
               <X className="w-3.5 h-3.5 shrink-0" />
-              <span>@{command.ownerUsername} declined this dare (Won&apos;t Do)</span>
+              <span>{t.declinedInlinePrefix}{command.ownerUsername}{t.declinedInlineSuffix}</span>
             </div>
           )}
 

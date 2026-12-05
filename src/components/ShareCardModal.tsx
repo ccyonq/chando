@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Loader2, Share2, X } from 'lucide-react';
 import { ChandoCommand } from '../types/chando';
+import { useLanguage } from '../i18n/LanguageContext';
 import { generateShareCardDataUrl } from '../utils/shareCardGenerator';
 
 interface ShareCardModalProps {
@@ -16,6 +17,7 @@ export function ShareCardModal({
   profileExp,
   onClose,
 }: ShareCardModalProps) {
+  const { t } = useLanguage();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
@@ -88,7 +90,7 @@ export function ShareCardModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#2F3336]">
           <div>
             <h2 className="text-base font-display font-bold text-[#E7E9EA]">
-              Story Share Card
+              {t.storyShareCard}
             </h2>
             <p className="text-xs text-[#71767B] font-mono tabular-nums">
               1080 × 1920 · 9:16 PNG
@@ -109,7 +111,7 @@ export function ShareCardModal({
             {busy ? (
               <div className="flex flex-col items-center gap-2 text-[#71767B]">
                 <Loader2 className="w-6 h-6 animate-spin text-[#D4FF2A]" />
-                <span className="text-xs">Rendering 9:16 card…</span>
+                <span className="text-xs">{t.renderingCard}</span>
               </div>
             ) : error ? (
               <p className="text-xs text-[#F4212E] p-4 text-center">{error}</p>
@@ -130,7 +132,7 @@ export function ShareCardModal({
               className="flex-1 min-h-[44px] px-4 py-2.5 rounded-full bg-[#D4FF2A] text-black font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-40 transition-opacity whitespace-nowrap"
             >
               <Download className="w-4 h-4 shrink-0" />
-              Download PNG
+              {t.downloadPng}
             </button>
             {typeof navigator !== 'undefined' && 'share' in navigator && (
               <button

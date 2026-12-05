@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { formatRelativeTime } from '../utils/gamification';
 import { NotificationType } from '../types/chando';
 import { OfficialBadge } from '../components/RankBadge';
@@ -38,6 +39,8 @@ export function NotificationsPage() {
     markAllNotificationsAsRead,
   } = useChando();
 
+  const { t } = useLanguage();
+
   if (!currentProfile) {
     return (
       <div className="px-6 py-20 text-center space-y-4">
@@ -45,17 +48,17 @@ export function NotificationsPage() {
           <Bell className="w-5 h-5" />
         </div>
         <h1 className="text-xl font-display font-bold text-[#E7E9EA]">
-          Sign in to view alerts
+          {t.signInAlertsTitle}
         </h1>
         <p className="text-sm text-[#71767B] max-w-xs mx-auto">
-          Get notified whenever someone sends you a command, accepts your dare, uploads proof, or levels you up.
+          {t.signInAlertsDesc}
         </p>
         <button
           type="button"
           onClick={openAuthModal}
           className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm"
         >
-          Sign In / Try Sandbox
+          {t.signInTrySandbox}
         </button>
       </div>
     );
@@ -65,9 +68,11 @@ export function NotificationsPage() {
     <div>
       <header className="sticky top-[52px] lg:top-0 z-20 bg-black/90 backdrop-blur-md border-b border-[#2F3336] px-4 py-3.5 flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-lg font-display font-bold text-[#E7E9EA]">Notifications</h1>
+          <h1 className="text-lg font-display font-bold text-[#E7E9EA]">
+            {t.notificationsTitle}
+          </h1>
           <p className="text-xs text-[#71767B] font-mono tabular-nums">
-            {unreadNotificationsCount} unread
+            {unreadNotificationsCount} {t.unreadSuffix}
           </p>
         </div>
 
@@ -78,14 +83,14 @@ export function NotificationsPage() {
             className="min-h-[40px] px-3.5 py-1.5 rounded-full border border-[#2F3336] text-xs font-medium text-[#E7E9EA] hover:bg-[#16181C] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             <CheckCheck className="w-4 h-4 text-[#D4FF2A]" />
-            Mark all read
+            {t.markAllRead}
           </button>
         )}
       </header>
 
       {notifications.length === 0 ? (
         <div className="px-6 py-16 text-center text-sm text-[#71767B]">
-          No alerts yet. Commands, proof uploads, and level-ups will appear here.
+          {t.noAlertsYet}
         </div>
       ) : (
         <div>
@@ -123,7 +128,7 @@ export function NotificationsPage() {
                     <OfficialBadge username={ntf.actorUsername} size="sm" />
                   </Link>
                   {!ntf.read && (
-                    <span className="text-[#71767B]">Unread · Click to dismiss</span>
+                    <span className="text-[#71767B]">{t.unreadClickDismiss}</span>
                   )}
                 </div>
               </div>

@@ -1,0 +1,399 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+
+export type AppLanguage = 'en' | 'th';
+
+const STORAGE_KEY = 'chando_lang';
+
+export function detectBrowserLanguage(): AppLanguage {
+  if (typeof navigator === 'undefined') return 'en';
+  const candidates =
+    Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator.language];
+  const primary = (candidates[0] || '').toLowerCase();
+  return primary.startsWith('th') ? 'th' : 'en';
+}
+
+const translations = {
+  en: {
+    // Nav & Layout
+    navDiscover: 'Discover',
+    navMyProfile: 'My Profile',
+    navProfile: 'Profile',
+    navAlerts: 'Alerts',
+    signIn: 'Sign In',
+    signOut: 'Sign out',
+    claimHandle: 'Claim @handle',
+    jumpPlaceholder: 'Jump to @username',
+    rulebookTitle: 'The CHANDO Rulebook',
+    rule1Title: '01. Visitors command.',
+    rule1Body: 'Profile owners cannot post text updates to their own feed.',
+    rule2Title: '02. Proof photos only.',
+    rule2Body: 'Reply exclusively with a compressed photo—zero text replies.',
+    rule3Title: '03. 48-hour clock.',
+    rule3Body: 'Click Will Do to lock in a dare and beat the live countdown.',
+    activeDoers: 'Active Doers',
+    sandboxSwitcher: 'Sandbox Switcher',
+    sandboxShort: 'Sandbox:',
+    liveLabel: 'Live',
+    langToggleLabel: 'ไทย',
+
+    // Discover
+    heroTitle: 'Visitors write the dares. You answer with photo proof only.',
+    heroSubtitle:
+      'CHANDO (ฉัน + Do) flips social feeds upside down: profile owners cannot post text updates—only prove they did what followers commanded.',
+    openProfilePrefix: 'Open @',
+    trySandbox: 'Try Sandbox',
+    searchProfilePlaceholder: 'Open any profile by @username…',
+    featuredDoers: 'Featured Doers',
+    activeCountSuffix: 'active',
+    readyForCommands: 'Ready for visitor commands.',
+    doneLabel: 'done',
+    latestPhotoProofs: 'Latest Photo Proofs',
+    tapHandleHint: 'Tap a handle to send a dare',
+    noCompletedProofsYet:
+      'No completed proofs yet. Claim your handle and share your profile link!',
+
+    // Profile
+    loadingProfile: 'Loading @',
+    notFoundSuffix: 'not found',
+    notFoundDesc:
+      'Nobody has claimed this CHANDO handle yet. You can claim it right now.',
+    backToDiscover: 'Back to Discover',
+    claimTargetPrefix: 'Claim @',
+    completedProofsCount: 'completed proofs',
+    editProfile: 'Edit Profile',
+    share: 'Share',
+    copied: 'Copied',
+    completedStat: 'Completed',
+    acceptanceRateStat: 'Acceptance Rate',
+    levelPrefix: 'Level',
+    nextRankPrefix: 'Next rank Lv.',
+    maxRank: 'Max Rank',
+    visitorCommandedTitle: 'Your feed is visitor-commanded.',
+    visitorCommandedBody:
+      'Profile owners cannot post text updates here. Share your link so friends can send dares—then answer exclusively with photo proof.',
+    commandTargetPrefix: 'Command @',
+    commandPlaceholderPrefix: 'Dare @',
+    commandPlaceholderSuffix: ' to do something creative…',
+    postingAsPrefix: 'Posting as @',
+    postingAsSuffix: ' (+5 EXP per like)',
+    signInToPost: 'Sign in or try Sandbox Mode to post',
+    sendCommand: 'Send Command',
+    tabCompleted: 'Completed',
+    tabInProgress: 'In Progress',
+    tabPending: 'Pending',
+    emptyCompleted:
+      'No completed proofs yet. Accept a pending dare and upload a photo to get started!',
+    emptyInProgress: 'No dares currently on the 48-hour clock.',
+    emptyPendingOwner:
+      'Your queue is clear. Share your profile link to collect new dares!',
+    emptyPendingVisitorPrefix: 'No pending commands waiting for @',
+    emptyPendingVisitorSuffix: '. Be the first to send one above!',
+    declinedHeader: "Declined Dares (Won't Do)",
+    pinHelpToast: 'Tap Pin on any completed proof below.',
+
+    // Hall of Fame & Lightbox
+    hallOfFame: 'Hall of Fame',
+    pinnedSuffix: 'pinned',
+    pinCompletedSlot: 'Pin completed',
+    commandedVerb: 'commanded',
+
+    // Command Card
+    commandedPrefix: 'Commanded',
+    proofUnavailable: 'Proof photo unavailable',
+    shareCard: 'Share Card',
+    pin: 'Pin',
+    pinned: 'Pinned',
+    expPerLikeHint: '+10 Owner · +5 Cmd EXP / like',
+    acceptedProofOnly: 'Accepted · Photo proof only',
+    uploadProofPhoto: 'Upload Proof Photo',
+    optimizedLabel: 'Optimized',
+    noTextReply: 'No text reply',
+    cancel: 'Cancel',
+    publishProof: 'Publish Proof',
+    willDo: 'Will Do',
+    wontDo: "Won't Do",
+    waitingForPrefix: 'Waiting for @',
+    waitingForSuffix: "'s decision",
+    declinedInlinePrefix: '@',
+    declinedInlineSuffix: " declined this dare (Won't Do)",
+    windowExpired: '48h window expired',
+    timeLeftSuffix: 'left',
+
+    // Share Card Modal
+    storyShareCard: 'Story Share Card',
+    renderingCard: 'Rendering 9:16 card…',
+    downloadPng: 'Download PNG',
+
+    // Notifications
+    notificationsTitle: 'Notifications',
+    unreadSuffix: 'unread',
+    markAllRead: 'Mark all read',
+    signInAlertsTitle: 'Sign in to view alerts',
+    signInAlertsDesc:
+      'Get notified whenever someone sends you a command, accepts your dare, uploads proof, or levels you up.',
+    signInTrySandbox: 'Sign In / Try Sandbox',
+    noAlertsYet:
+      'No alerts yet. Commands, proof uploads, and level-ups will appear here.',
+    unreadClickDismiss: 'Unread · Click to dismiss',
+
+    // Auth Modal
+    verifyEmailTitle: 'Verify your email',
+    verifyEmailDescPrefix: 'We sent a verification link to',
+    verifyEmailDescSuffix:
+      'CHANDO requires verified accounts to prevent spam commands and EXP manipulation.',
+    iVerifiedContinue: 'I verified — Continue',
+    resendVerification: 'Resend verification email',
+    claimYourHandle: 'Claim your @handle',
+    claimHandleDesc:
+      'Your profile link will be shareable everywhere. Visitors command you; you reply with proof photos only.',
+    uniqueUsername: 'Unique Username',
+    displayNameLabel: 'Display Name',
+    shortBioLabel: 'Short Bio',
+    bioPlaceholder: 'Tell visitors what kind of dares you love doing...',
+    launchProfile: 'Launch My Profile',
+    signInTitle: 'Sign in to CHANDO',
+    createAccountTitle: 'Create your account',
+    authSubtitle: 'Claim your unique @handle or command other creators.',
+    continueWithGoogle: 'Continue with Google',
+    orWithEmail: 'or with email',
+    emailPlaceholder: 'Email address',
+    passwordPlaceholder: 'Password (min 6 characters)',
+    createAccountBtn: 'Create Account',
+    noAccountLink: "Don't have an account? Create one",
+    haveAccountLink: 'Already have an account? Sign in',
+    tryInteractiveSandbox: 'Try Interactive Sandbox Mode',
+    sandboxDesc:
+      'Test both owner & visitor workflows instantly with switchable demo accounts.',
+
+    // Edit Profile Modal
+    bioLabel: 'Bio',
+    autoCompressedHint: 'Auto-compressed under 300KB on upload',
+    saveChanges: 'Save Changes',
+
+    // Toasts / Errors
+    ownerCantLike: 'Owners cannot like their own proofs (prevents EXP farming).',
+    signInToLike: 'Sign in or try Sandbox Mode to like proofs.',
+    likedToast: 'Liked! +10 Owner EXP · +5 Commander EXP',
+    unlikedToast: 'Like removed.',
+    topCommander: 'Top Commander',
+  },
+  th: {
+    // Nav & Layout
+    navDiscover: 'สำรวจ',
+    navMyProfile: 'โปรไฟล์ของฉัน',
+    navProfile: 'โปรไฟล์',
+    navAlerts: 'แจ้งเตือน',
+    signIn: 'เข้าสู่ระบบ',
+    signOut: 'ออกจากระบบ',
+    claimHandle: 'จอง @username',
+    jumpPlaceholder: 'ค้นหา @username',
+    rulebookTitle: 'กติกา CHANDO',
+    rule1Title: '01. ผู้เยี่ยมชมเป็นคนสั่ง',
+    rule1Body: 'เจ้าของโปรไฟล์ไม่สามารถโพสต์ข้อความอัปเดตบนฟีดตัวเองได้',
+    rule2Title: '02. ตอบด้วยรูปหลักฐานเท่านั้น',
+    rule2Body: 'ตอบกลับได้เฉพาะรูปภาพที่บีบอัดแล้ว ห้ามพิมพ์ข้อความตอบ',
+    rule3Title: '03. นับถอยหลัง 48 ชั่วโมง',
+    rule3Body: 'กด "รับทำ" เพื่อเริ่มจับเวลาและส่งรูปพิสูจน์ให้ทันเวลา',
+    activeDoers: 'ผู้ท้าทายยอดนิยม',
+    sandboxSwitcher: 'โหมดทดลองเล่น',
+    sandboxShort: 'ทดลอง:',
+    liveLabel: 'โหมดจริง',
+    langToggleLabel: 'EN',
+
+    // Discover
+    heroTitle: 'คนอื่นส่งคำท้า คุณตอบกลับด้วยรูปหลักฐานเท่านั้น',
+    heroSubtitle:
+      'CHANDO (ฉัน + Do) พลิกโฉมฟีดโซเชียล: เจ้าของโปรไฟล์โพสต์อัปเดตข้อความเองไม่ได้—ทำได้แค่ลงรูปหลักฐานพิสูจน์ว่าทำตามคำสั่งแล้ว',
+    openProfilePrefix: 'เปิด @',
+    trySandbox: 'ทดลองเล่น',
+    searchProfilePlaceholder: 'เปิดโปรไฟล์ด้วย @username…',
+    featuredDoers: 'โปรไฟล์แนะนำ',
+    activeCountSuffix: 'คน',
+    readyForCommands: 'พร้อมรับคำสั่งจากผู้เยี่ยมชม',
+    doneLabel: 'สำเร็จ',
+    latestPhotoProofs: 'รูปหลักฐานล่าสุด',
+    tapHandleHint: 'แตะที่ชื่อเพื่อส่งคำท้า',
+    noCompletedProofsYet:
+      'ยังไม่มีรูปหลักฐานที่ทำสำเร็จ จอง @username แล้วแชร์ลิงก์ของคุณเลย!',
+
+    // Profile
+    loadingProfile: 'กำลังโหลด @',
+    notFoundSuffix: 'ไม่พบโปรไฟล์นี้',
+    notFoundDesc:
+      'ยังไม่มีใครจอง @username นี้บน CHANDO คุณสามารถจองได้เลยตอนนี้',
+    backToDiscover: 'กลับหน้าสำรวจ',
+    claimTargetPrefix: 'จอง @',
+    completedProofsCount: 'หลักฐานที่ทำสำเร็จ',
+    editProfile: 'แก้ไขโปรไฟล์',
+    share: 'แชร์',
+    copied: 'คัดลอกแล้ว',
+    completedStat: 'สำเร็จแล้ว',
+    acceptanceRateStat: 'อัตราการรับทำ',
+    levelPrefix: 'เลเวล',
+    nextRankPrefix: 'แรงค์ถัดไป Lv.',
+    maxRank: 'แรงค์สูงสุด',
+    visitorCommandedTitle: 'ฟีดนี้ถูกควบคุมโดยผู้เยี่ยมชม',
+    visitorCommandedBody:
+      'เจ้าของโปรไฟล์ไม่สามารถโพสต์ข้อความที่นี่ได้ แชร์ลิงก์ให้เพื่อนส่งคำสั่ง—แล้วตอบกลับด้วยรูปหลักฐานเท่านั้น',
+    commandTargetPrefix: 'สั่ง @',
+    commandPlaceholderPrefix: 'ท้า @',
+    commandPlaceholderSuffix: ' ให้ทำอะไรสนุกๆ…',
+    postingAsPrefix: 'โพสต์ในนาม @',
+    postingAsSuffix: ' (+5 EXP ต่อไลก์)',
+    signInToPost: 'เข้าสู่ระบบหรือลองโหมดทดลองเพื่อส่งคำสั่ง',
+    sendCommand: 'ส่งคำสั่ง',
+    tabCompleted: 'สำเร็จแล้ว',
+    tabInProgress: 'กำลังทำ',
+    tabPending: 'รอดำเนินการ',
+    emptyCompleted:
+      'ยังไม่มีรูปหลักฐานที่ทำสำเร็จ กดรับคำสั่งแล้วอัปโหลดรูปเพื่อเริ่มต้น!',
+    emptyInProgress: 'ยังไม่มีคำสั่งที่กำลังนับถอยหลัง 48 ชั่วโมง',
+    emptyPendingOwner:
+      'คิวว่างอยู่! แชร์ลิงก์โปรไฟล์ของคุณเพื่อรับคำสั่งใหม่จากเพื่อนๆ',
+    emptyPendingVisitorPrefix: 'ยังไม่มีคำสั่งที่รอ @',
+    emptyPendingVisitorSuffix: ' ตัดสินใจ ส่งคำสั่งแรกด้านบนได้เลย!',
+    declinedHeader: 'คำสั่งที่ปฏิเสธ (ไม่ทำ)',
+    pinHelpToast: 'แตะปุ่ม "ปักหมุด" ที่รูปหลักฐานด้านล่างได้เลย',
+
+    // Hall of Fame & Lightbox
+    hallOfFame: 'หอเกียรติยศ',
+    pinnedSuffix: 'ปักหมุด',
+    pinCompletedSlot: 'ปักหมุดผลงาน',
+    commandedVerb: 'สั่งไว้ว่า',
+
+    // Command Card
+    commandedPrefix: 'สั่งถึง',
+    proofUnavailable: 'ไม่สามารถโหลดรูปหลักฐานได้',
+    shareCard: 'แชร์การ์ด',
+    pin: 'ปักหมุด',
+    pinned: 'ปักหมุดแล้ว',
+    expPerLikeHint: '+10 เจ้าของ · +5 ผู้สั่ง EXP / ไลก์',
+    acceptedProofOnly: 'รับทำแล้ว · ตอบด้วยรูปเท่านั้น',
+    uploadProofPhoto: 'อัปโหลดรูปหลักฐาน',
+    optimizedLabel: 'บีบอัดแล้ว',
+    noTextReply: 'ไม่ใส่ข้อความตอบกลับ',
+    cancel: 'ยกเลิก',
+    publishProof: 'เผยแพร่หลักฐาน',
+    willDo: 'รับทำ',
+    wontDo: 'ไม่ทำ',
+    waitingForPrefix: 'กำลังรอ @',
+    waitingForSuffix: ' ตัดสินใจ',
+    declinedInlinePrefix: '@',
+    declinedInlineSuffix: ' ปฏิเสธคำสั่งนี้ (ไม่ทำ)',
+    windowExpired: 'หมดเวลา 48 ชม.',
+    timeLeftSuffix: 'ที่เหลือ',
+
+    // Share Card Modal
+    storyShareCard: 'การ์ดสำหรับแชร์สตอรี่',
+    renderingCard: 'กำลังสร้างการ์ด 9:16…',
+    downloadPng: 'ดาวน์โหลด PNG',
+
+    // Notifications
+    notificationsTitle: 'การแจ้งเตือน',
+    unreadSuffix: 'ยังไม่อ่าน',
+    markAllRead: 'อ่านทั้งหมดแล้ว',
+    signInAlertsTitle: 'เข้าสู่ระบบเพื่อดูการแจ้งเตือน',
+    signInAlertsDesc:
+      'รับการแจ้งเตือนเมื่อมีคนส่งคำสั่ง รับคำท้า อัปโหลดหลักฐาน หรือเลเวลอัป',
+    signInTrySandbox: 'เข้าสู่ระบบ / โหมดทดลอง',
+    noAlertsYet: 'ยังไม่มีการแจ้งเตือน คำสั่ง รูปหลักฐาน และเลเวลอัปจะแสดงที่นี่',
+    unreadClickDismiss: 'ยังไม่อ่าน · แตะเพื่ออ่านแล้ว',
+
+    // Auth Modal
+    verifyEmailTitle: 'ยืนยันอีเมลของคุณ',
+    verifyEmailDescPrefix: 'เราได้ส่งลิงก์ยืนยันไปยัง',
+    verifyEmailDescSuffix:
+      'CHANDO ต้องใช้บัญชีที่ยืนยันแล้วเพื่อป้องกันคำสั่งสแปมและการปั๊ม EXP',
+    iVerifiedContinue: 'ฉันยืนยันแล้ว — ดำเนินการต่อ',
+    resendVerification: 'ส่งอีเมลยืนยันอีกครั้ง',
+    claimYourHandle: 'จอง @username ของคุณ',
+    claimHandleDesc:
+      'ลิงก์โปรไฟล์ของคุณสามารถแชร์ได้ทุกที่ คนอื่นเป็นคนสั่ง คุณตอบกลับด้วยรูปหลักฐานเท่านั้น',
+    uniqueUsername: 'ชื่อผู้ใช้ (@username)',
+    displayNameLabel: 'ชื่อที่แสดง',
+    shortBioLabel: 'แนะนำตัวสั้นๆ',
+    bioPlaceholder: 'บอกผู้เยี่ยมชมว่าคุณชอบรับคำท้าแบบไหน...',
+    launchProfile: 'เปิดใช้งานโปรไฟล์ของฉัน',
+    signInTitle: 'เข้าสู่ระบบ CHANDO',
+    createAccountTitle: 'สร้างบัญชี CHANDO',
+    authSubtitle: 'จอง @username เฉพาะตัวหรือส่งคำท้าให้ครีเอเตอร์คนอื่น',
+    continueWithGoogle: 'ดำเนินการต่อด้วย Google',
+    orWithEmail: 'หรือใช้อีเมล',
+    emailPlaceholder: 'อีเมล',
+    passwordPlaceholder: 'รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)',
+    createAccountBtn: 'สร้างบัญชี',
+    noAccountLink: 'ยังไม่มีบัญชี? สมัครสมาชิก',
+    haveAccountLink: 'มีบัญชีอยู่แล้ว? เข้าสู่ระบบ',
+    tryInteractiveSandbox: 'ลองใช้โหมดทดลองเล่น',
+    sandboxDesc:
+      'ทดสอบทั้งมุมมองเจ้าของโปรไฟล์และผู้เยี่ยมชมได้ทันทีด้วยบัญชีตัวอย่าง',
+
+    // Edit Profile Modal
+    bioLabel: 'ไบโอ',
+    autoCompressedHint: 'ระบบจะบีบอัดรูปให้ต่ำกว่า 300KB อัตโนมัติ',
+    saveChanges: 'บันทึกการเปลี่ยนแปลง',
+
+    // Toasts / Errors
+    ownerCantLike: 'เจ้าของโปรไฟล์ไม่สามารถกดไลก์หลักฐานของตัวเองได้',
+    signInToLike: 'เข้าสู่ระบบหรือลองโหมดทดลองเพื่อกดไลก์',
+    likedToast: 'ถูกใจแล้ว! +10 เจ้าของ · +5 ผู้สั่ง EXP',
+    unlikedToast: 'ยกเลิกการถูกใจแล้ว',
+    topCommander: 'นักสั่งตัวท็อป',
+  },
+} as const;
+
+export type TranslationDict = typeof translations.en;
+
+interface LanguageContextValue {
+  lang: AppLanguage;
+  setLang: (lang: AppLanguage) => void;
+  toggleLang: () => void;
+  t: TranslationDict;
+}
+
+const LanguageContext = createContext<LanguageContextValue | null>(null);
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<AppLanguage>(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === 'th' || saved === 'en') return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+    return detectBrowserLanguage();
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const setLang = useCallback((next: AppLanguage) => {
+    setLangState(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const toggleLang = useCallback(() => {
+    setLang(lang === 'th' ? 'en' : 'th');
+  }, [lang, setLang]);
+
+  return (
+    <LanguageContext.Provider value={{ lang, setLang, toggleLang, t: translations[lang] as TranslationDict }}>
+      {children}
+    </LanguageContext.Provider>
+  );
+}
+
+export function useLanguage(): LanguageContextValue {
+  const ctx = useContext(LanguageContext);
+  if (!ctx) {
+    throw new Error('useLanguage must be used inside LanguageProvider.');
+  }
+  return ctx;
+}
