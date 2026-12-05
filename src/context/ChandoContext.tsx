@@ -30,7 +30,7 @@ import {
   uploadCompressedImageToStorage,
 } from '../firebase/service';
 import { DEMO_COMMANDS, DEMO_NOTIFICATIONS, DEMO_PROFILES } from '../data/demoData';
-import { BoundaryTag, ChandoCommand, ChandoNotification, ChandoProfile } from '../types/chando';
+import { ChandoCommand, ChandoNotification, ChandoProfile } from '../types/chando';
 import {
   calculateLevelProgress,
   COMMAND_DEADLINE_MS,
@@ -80,7 +80,6 @@ interface ChandoContextValue {
     username: string;
     displayName: string;
     bio: string;
-    boundaryTags: BoundaryTag[];
   }) => Promise<ChandoProfile>;
 
   loadProfileByUsername: (username: string) => Promise<{
@@ -93,7 +92,6 @@ interface ChandoContextValue {
     bio: string;
     avatarFile?: CompressedImageResult | null;
     avatarUrl: string;
-    boundaryTags: BoundaryTag[];
     hallOfFame: string[];
   }) => Promise<void>;
 
@@ -357,7 +355,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
       username: string;
       displayName: string;
       bio: string;
-      boundaryTags: BoundaryTag[];
     }) => {
       const normalized = normalizeUsername(input.username);
       if (!firebaseUser) throw new Error('Please sign in first.');
@@ -382,7 +379,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         displayName: input.displayName,
         bio: input.bio,
         avatarUrl: firebaseUser.photoURL ?? '',
-        boundaryTags: input.boundaryTags,
       });
 
       setLiveProfile(created);
@@ -441,7 +437,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
       bio: string;
       avatarFile?: CompressedImageResult | null;
       avatarUrl: string;
-      boundaryTags: BoundaryTag[];
       hallOfFame: string[];
     }) => {
       if (!currentProfile) throw new Error('Sign in to edit your profile.');
@@ -468,7 +463,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
                   displayName: updates.displayName.trim().slice(0, 50) || p.displayName,
                   bio: updates.bio.trim().slice(0, 160),
                   avatarUrl: finalAvatarUrl,
-                  boundaryTags: updates.boundaryTags.slice(0, 5),
                   hallOfFame: updates.hallOfFame.slice(0, 3),
                   updatedAt: Date.now(),
                 }
@@ -483,7 +477,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         displayName: updates.displayName,
         bio: updates.bio,
         avatarUrl: finalAvatarUrl,
-        boundaryTags: updates.boundaryTags,
         hallOfFame: updates.hallOfFame,
       });
 
@@ -492,7 +485,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         displayName: updates.displayName.trim().slice(0, 50),
         bio: updates.bio.trim().slice(0, 160),
         avatarUrl: finalAvatarUrl,
-        boundaryTags: updates.boundaryTags.slice(0, 5),
         hallOfFame: updates.hallOfFame.slice(0, 3),
         updatedAt: Date.now(),
       };
@@ -527,7 +519,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         displayName: currentProfile.displayName,
         bio: currentProfile.bio,
         avatarUrl: currentProfile.avatarUrl,
-        boundaryTags: currentProfile.boundaryTags,
         hallOfFame: nextHof.slice(0, 3),
       });
     },
@@ -546,7 +537,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         displayName: currentProfile.displayName,
         bio: currentProfile.bio,
         avatarUrl: currentProfile.avatarUrl,
-        boundaryTags: currentProfile.boundaryTags,
         hallOfFame: nextHof,
       });
       showToast('Pinned proof to Hall of Fame!', 'success');
@@ -562,7 +552,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         displayName: currentProfile.displayName,
         bio: currentProfile.bio,
         avatarUrl: currentProfile.avatarUrl,
-        boundaryTags: currentProfile.boundaryTags,
         hallOfFame: nextHof,
       });
     },

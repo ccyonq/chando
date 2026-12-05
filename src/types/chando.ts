@@ -1,20 +1,3 @@
-export const PRESET_BOUNDARY_TAGS = [
-  '#Drawing',
-  '#Cooking',
-  '#Fitness',
-  '#Silly',
-  '#Pets',
-  '#PG13Only',
-  '#Music',
-  '#Photography',
-  '#Coffee',
-  '#Craft',
-  '#Outdoors',
-  '#NoFace',
-] as const;
-
-export type BoundaryTag = (typeof PRESET_BOUNDARY_TAGS)[number];
-
 export type CommandStatus = 'pending' | 'in_progress' | 'completed' | 'declined';
 
 export type NotificationType =
@@ -30,7 +13,6 @@ export interface ChandoProfile {
   displayName: string;
   bio: string;
   avatarUrl: string;
-  boundaryTags: BoundaryTag[];
   hallOfFame: string[];
   ownerExp: number;
   commanderExp: number;

@@ -17,11 +17,9 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from './config';
 import { handleFirestoreError, OperationType } from './errors';
 import {
-  BoundaryTag,
   ChandoCommand,
   ChandoNotification,
   ChandoProfile,
-  PRESET_BOUNDARY_TAGS,
 } from '../types/chando';
 import {
   calculateLevelProgress,
@@ -43,10 +41,6 @@ function toMillis(val: unknown): number {
 }
 
 function mapProfile(data: Record<string, unknown>, id: string): ChandoProfile {
-  const rawTags = Array.isArray(data.boundaryTags) ? data.boundaryTags : [];
-  const validTags = rawTags.filter((t): t is BoundaryTag =>
-    typeof t === 'string' && (PRESET_BOUNDARY_TAGS as readonly string[]).includes(t)
-  );
   const rawHof = Array.isArray(data.hallOfFame) ? data.hallOfFame : [];
   const validHof = rawHof.filter((u): u is string => typeof u === 'string').slice(0, 3);
 
@@ -56,7 +50,6 @@ function mapProfile(data: Record<string, unknown>, id: string): ChandoProfile {
     displayName: typeof data.displayName === 'string' ? data.displayName : 'Chando User',
     bio: typeof data.bio === 'string' ? data.bio : '',
     avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : '',
-    boundaryTags: validTags.slice(0, 5),
     hallOfFame: validHof,
     ownerExp: typeof data.ownerExp === 'number' ? data.ownerExp : 0,
     commanderExp: typeof data.commanderExp === 'number' ? data.commanderExp : 0,
@@ -129,14 +122,12 @@ export async function claimProfileAtomic(params: {
   displayName: string;
   bio: string;
   avatarUrl: string;
-  boundaryTags: BoundaryTag[];
 }): Promise<ChandoProfile> {
   if (!db) throw new Error('Firestore is not configured.');
   const username = normalizeUsername(params.username);
   const displayName = params.displayName.trim().slice(0, 50) || username;
   const bio = params.bio.trim().slice(0, 160);
   const avatarUrl = params.avatarUrl.trim().slice(0, 500);
-  const boundaryTags = params.boundaryTags.slice(0, 5);
 
   try {
     const batch = writeBatch(db);
@@ -154,7 +145,6 @@ export async function claimProfileAtomic(params: {
       displayName,
       bio,
       avatarUrl,
-      boundaryTags,
       hallOfFame: [],
       ownerExp: 0,
       commanderExp: 0,
@@ -182,7 +172,6 @@ export async function claimProfileAtomic(params: {
     displayName,
     bio,
     avatarUrl,
-    boundaryTags,
     hallOfFame: [],
     ownerExp: 0,
     commanderExp: 0,
@@ -244,7 +233,6 @@ export async function updateOwnerProfile(
     displayName: string;
     bio: string;
     avatarUrl: string;
-    boundaryTags: BoundaryTag[];
     hallOfFame: string[];
   }
 ): Promise<void> {
@@ -255,7 +243,6 @@ export async function updateOwnerProfile(
       displayName: updates.displayName.trim().slice(0, 50),
       bio: updates.bio.trim().slice(0, 160),
       avatarUrl: updates.avatarUrl.trim().slice(0, 500),
-      boundaryTags: updates.boundaryTags.slice(0, 5),
       hallOfFame: updates.hallOfFame.slice(0, 3),
       updatedAt: serverTimestamp(),
     });

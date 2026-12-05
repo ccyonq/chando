@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Loader2, Mail, Play, RefreshCw, X } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
-import { BoundaryTag, PRESET_BOUNDARY_TAGS } from '../types/chando';
 import { normalizeUsername, validateUsername } from '../utils/gamification';
 
 export function AuthModal() {
@@ -34,18 +33,9 @@ export function AuthModal() {
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
-  const [selectedTags, setSelectedTags] = useState<BoundaryTag[]>(['#Silly', '#PG13Only']);
 
   const isVisible = authModalOpen || needsUsernameSetup || needsEmailVerification;
   if (!isVisible) return null;
-
-  const toggleTag = (tag: BoundaryTag) => {
-    setSelectedTags((prev) => {
-      if (prev.includes(tag)) return prev.filter((t) => t !== tag);
-      if (prev.length >= 5) return prev;
-      return [...prev, tag];
-    });
-  };
 
   const handleGoogle = async () => {
     setBusy(true);
@@ -91,7 +81,6 @@ export function AuthModal() {
         username: cleaned,
         displayName: displayName.trim() || firebaseUser?.displayName || cleaned,
         bio: bio.trim(),
-        boundaryTags: selectedTags,
       });
       navigate(`/${profile.username}`);
     } catch (err) {
@@ -225,36 +214,6 @@ export function AuthModal() {
                   placeholder="Tell visitors what kind of dares you love doing..."
                   className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
                 />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-medium text-[#71767B]">
-                    Boundary Tags (pick up to 5)
-                  </span>
-                  <span className="text-xs text-[#71767B] font-mono tabular-nums">
-                    {selectedTags.length}/5
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {PRESET_BOUNDARY_TAGS.map((tag) => {
-                    const active = selectedTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => toggleTag(tag)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-[#D4FF2A] text-black border-[#D4FF2A]'
-                            : 'bg-black text-[#E7E9EA] border-[#2F3336] hover:border-[#71767B]'
-                        }`}
-                      >
-                        {tag}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               {error && <p className="text-xs text-[#F4212E]">{error}</p>}

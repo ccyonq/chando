@@ -16,7 +16,6 @@ export const DEMO_PROFILES: ChandoProfile[] = [
     displayName: 'Pleng Narin',
     bio: 'Bangkok ink illustrator & matcha addict. Dare me to sketch weird animals, pour latte art, or dress up my corgi Mochi.',
     avatarUrl: avatarPleng,
-    boundaryTags: ['#Drawing', '#Pets', '#Coffee', '#Silly', '#PG13Only'],
     hallOfFame: [proofSketchCat, proofLatteArt, proofCorgiHat],
     ownerExp: 540, // Lv 11 Crowd Pleaser
     commanderExp: 135, // Top Commander!
@@ -33,7 +32,6 @@ export const DEMO_PROFILES: ChandoProfile[] = [
     displayName: 'Kenji Sato',
     bio: 'Late-night apartment chef & street runner. Drop a dish, spice challenge, or fridge-raid dare. I answer with hot pans only.',
     avatarUrl: avatarKenji,
-    boundaryTags: ['#Cooking', '#Fitness', '#Coffee', '#Outdoors', '#PG13Only'],
     hallOfFame: [proofPadKrapow, proofLatteArt, proofCorgiHat],
     ownerExp: 1020, // Lv 21 Verified Legend
     commanderExp: 165, // Top Commander!

@@ -248,24 +248,7 @@ export function ProfilePage() {
           )}
         </div>
 
-        {/* 2. Boundary Tags (Clean Unboxed Editorial Metadata — Zero Pill Clutter) */}
-        {profile.boundaryTags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span className="text-[#71767B] font-medium">Accepts:</span>
-            {profile.boundaryTags.map((tag, idx) => (
-              <React.Fragment key={tag}>
-                <span className="text-[#E7E9EA] font-medium">{tag}</span>
-                {idx < profile.boundaryTags.length - 1 && (
-                  <span className="text-[#2F3336]" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-              </React.Fragment>
-            ))}
-          </div>
-        )}
-
-        {/* 3. Stats & Visual EXP Progression Bar */}
+        {/* 2. Stats & Visual EXP Progression Bar */}
         <div className="pt-2 space-y-2.5">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#71767B]">
             <span>

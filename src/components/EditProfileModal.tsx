@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Loader2, X } from 'lucide-react';
-import { BoundaryTag, ChandoProfile, PRESET_BOUNDARY_TAGS } from '../types/chando';
+import { ChandoProfile } from '../types/chando';
 import { compressImageUnder300KB, CompressedImageResult } from '../utils/imageCompressor';
 import { Avatar } from './Avatar';
 
@@ -12,7 +12,6 @@ interface EditProfileModalProps {
     bio: string;
     avatarFile?: CompressedImageResult | null;
     avatarUrl: string;
-    boundaryTags: BoundaryTag[];
     hallOfFame: string[];
   }) => Promise<void>;
 }
@@ -20,19 +19,10 @@ interface EditProfileModalProps {
 export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
-  const [boundaryTags, setBoundaryTags] = useState<BoundaryTag[]>(profile.boundaryTags);
   const [avatarFile, setAvatarFile] = useState<CompressedImageResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  const toggleTag = (tag: BoundaryTag) => {
-    setBoundaryTags((prev) => {
-      if (prev.includes(tag)) return prev.filter((t) => t !== tag);
-      if (prev.length >= 5) return prev;
-      return [...prev, tag];
-    });
-  };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -57,7 +47,6 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
         bio: bio.trim().slice(0, 160),
         avatarFile,
         avatarUrl: profile.avatarUrl,
-        boundaryTags,
         hallOfFame: profile.hallOfFame,
       });
       onClose();
@@ -156,36 +145,6 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
               onChange={(e) => setBio(e.target.value)}
               className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-sm text-[#E7E9EA] focus:border-[#D4FF2A] focus:outline-none resize-none"
             />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-[#71767B]">
-                Boundary Tags (max 5)
-              </span>
-              <span className="text-xs text-[#71767B] font-mono tabular-nums">
-                {boundaryTags.length}/5
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {PRESET_BOUNDARY_TAGS.map((tag) => {
-                const active = boundaryTags.includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleTag(tag)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
-                      active
-                        ? 'bg-[#D4FF2A] text-black border-[#D4FF2A]'
-                        : 'bg-black text-[#E7E9EA] border-[#2F3336] hover:border-[#71767B]'
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {error && <p className="text-xs text-[#F4212E]">{error}</p>}

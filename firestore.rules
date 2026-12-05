@@ -55,25 +55,6 @@ service cloud.firestore {
       );
     }
 
-    function isValidBoundaryTags(tags) {
-      return tags is list &&
-        tags.size() <= 5 &&
-        tags.hasOnly([
-          '#Drawing',
-          '#Cooking',
-          '#Fitness',
-          '#Silly',
-          '#Pets',
-          '#PG13Only',
-          '#Music',
-          '#Photography',
-          '#Coffee',
-          '#Craft',
-          '#Outdoors',
-          '#NoFace'
-        ]);
-    }
-
     function isValidHallOfFame(items) {
       return items is list &&
         items.size() <= 3 &&
@@ -89,7 +70,6 @@ service cloud.firestore {
           'displayName',
           'bio',
           'avatarUrl',
-          'boundaryTags',
           'hallOfFame',
           'ownerExp',
           'commanderExp',
@@ -105,7 +85,6 @@ service cloud.firestore {
           'displayName',
           'bio',
           'avatarUrl',
-          'boundaryTags',
           'hallOfFame',
           'ownerExp',
           'commanderExp',
@@ -125,7 +104,6 @@ service cloud.firestore {
         data.bio is string &&
         data.bio.size() <= 160 &&
         isValidOptionalUrl(data.avatarUrl) &&
-        isValidBoundaryTags(data.boundaryTags) &&
         isValidHallOfFame(data.hallOfFame) &&
         data.ownerExp is int &&
         data.ownerExp >= 0 &&
@@ -305,7 +283,6 @@ service cloud.firestore {
               'displayName',
               'bio',
               'avatarUrl',
-              'boundaryTags',
               'hallOfFame',
               'updatedAt'
             ])

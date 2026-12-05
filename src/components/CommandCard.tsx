@@ -107,26 +107,28 @@ export function CommandCard({
         </Link>
 
         <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
-            <Link
-              to={`/${command.commanderUsername}`}
-              className="font-semibold text-[#E7E9EA] hover:underline truncate max-w-[170px]"
-            >
-              {command.commanderDisplayName}
-            </Link>
-            <Link
-              to={`/${command.commanderUsername}`}
-              className="text-[#71767B] text-xs truncate"
-            >
-              @{command.commanderUsername}
-            </Link>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Link
+                to={`/${command.commanderUsername}`}
+                className="font-semibold text-[#E7E9EA] hover:underline truncate"
+              >
+                {command.commanderDisplayName}
+              </Link>
+              <Link
+                to={`/${command.commanderUsername}`}
+                className="text-[#71767B] text-xs truncate shrink-0 max-w-[130px]"
+              >
+                @{command.commanderUsername}
+              </Link>
+              <span className="text-[#71767B] text-xs shrink-0" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-[#71767B] text-xs font-mono tabular-nums whitespace-nowrap shrink-0">
+                {formatRelativeTime(command.completedAt ?? command.createdAt)}
+              </span>
+            </div>
             <TopCommanderBadge commanderExp={command.commanderExpSnapshot} />
-            <span className="text-[#71767B] text-xs" aria-hidden="true">
-              ·
-            </span>
-            <span className="text-[#71767B] text-xs font-mono tabular-nums">
-              {formatRelativeTime(command.completedAt ?? command.createdAt)}
-            </span>
           </div>
 
           {showOwnerHeader && (
