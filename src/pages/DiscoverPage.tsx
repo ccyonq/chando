@@ -95,7 +95,7 @@ export function DiscoverPage() {
           ) : (
             <button
               type="button"
-              onClick={openAuthModal}
+              onClick={() => openAuthModal('signup')}
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm inline-flex items-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               {t.claimHandle}
@@ -224,7 +224,7 @@ export function DiscoverPage() {
             </p>
             <button
               type="button"
-              onClick={openAuthModal}
+              onClick={() => openAuthModal()}
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm"
             >
               {t.signIn}

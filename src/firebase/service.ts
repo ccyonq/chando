@@ -535,6 +535,88 @@ export async function submitVisitorCommand(params: {
   };
 }
 
+export async function createWelcomeCommandFromChando(params: {
+  targetProfile: ChandoProfile;
+  dareText: string;
+  notifMessage: string;
+}): Promise<{ command: ChandoCommand; notification: ChandoNotification } | null> {
+  if (!db) return null;
+  const chandoProfile = await fetchProfileByUsername('chando');
+  if (!chandoProfile || chandoProfile.uid === params.targetProfile.uid) {
+    return null;
+  }
+
+  const commandId = `welcome_${params.targetProfile.uid}`.slice(0, 128);
+  const notifId = `ntf_welcome_${params.targetProfile.uid}`.slice(0, 128);
+  const now = serverTimestamp();
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'commands', commandId), {
+    ownerUid: params.targetProfile.uid,
+    ownerUsername: params.targetProfile.username,
+    commanderUid: chandoProfile.uid,
+    commanderUsername: 'chando',
+    commanderDisplayName: chandoProfile.displayName.slice(0, 50),
+    commanderAvatarUrl: chandoProfile.avatarUrl.slice(0, 500),
+    commanderExpSnapshot: chandoProfile.commanderExp,
+    text: params.dareText,
+    status: 'pending',
+    proofImageUrl: '',
+    likesCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  batch.set(doc(db, 'notifications', notifId), {
+    recipientUid: params.targetProfile.uid,
+    actorUid: chandoProfile.uid,
+    actorUsername: 'chando',
+    type: 'new_command',
+    commandId,
+    commandText: params.dareText,
+    message: params.notifMessage.slice(0, 200),
+    read: false,
+    createdAt: now,
+  });
+
+  await batch.commit();
+  const createdMs = Date.now();
+
+  return {
+    command: {
+      id: commandId,
+      ownerUid: params.targetProfile.uid,
+      ownerUsername: params.targetProfile.username,
+      commanderUid: chandoProfile.uid,
+      commanderUsername: 'chando',
+      commanderDisplayName: chandoProfile.displayName,
+      commanderAvatarUrl: chandoProfile.avatarUrl,
+      commanderExpSnapshot: chandoProfile.commanderExp,
+      text: params.dareText,
+      status: 'pending',
+      proofImageUrl: '',
+      likesCount: 0,
+      acceptedAt: null,
+      deadlineAt: null,
+      completedAt: null,
+      createdAt: createdMs,
+      updatedAt: createdMs,
+    },
+    notification: {
+      id: notifId,
+      recipientUid: params.targetProfile.uid,
+      actorUid: chandoProfile.uid,
+      actorUsername: 'chando',
+      type: 'new_command',
+      commandId,
+      commandText: params.dareText,
+      message: params.notifMessage.slice(0, 200),
+      read: false,
+      createdAt: createdMs,
+    },
+  };
+}
+
 export async function acceptCommandWillDo(
   command: ChandoCommand,
   ownerProfile: ChandoProfile

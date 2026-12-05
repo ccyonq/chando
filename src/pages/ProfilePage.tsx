@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -61,7 +61,15 @@ export function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [fetchedProfile, setFetchedProfile] = useState<ChandoProfile | null>(null);
   const [activeTab, setActiveTab] = useState<FeedTab>('completed');
-  const [commandInput, setCommandInput] = useState('');
+  const userPickedTabRef = useRef(false);
+  const draftStorageKey = `chando_draft_cmd_${normalizedTarget}`;
+  const [commandInput, setCommandInput] = useState(() => {
+    try {
+      return window.sessionStorage.getItem(`chando_draft_cmd_${normalizedTarget}`) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [submittingCommand, setSubmittingCommand] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -72,6 +80,12 @@ export function ProfilePage() {
     let cancelled = false;
     setLoading(true);
     setActiveTab('completed');
+    userPickedTabRef.current = false;
+    try {
+      setCommandInput(window.sessionStorage.getItem(draftStorageKey) ?? '');
+    } catch {
+      setCommandInput('');
+    }
 
     loadProfileByUsername(normalizedTarget)
       .then(({ profile }) => {
@@ -131,6 +145,16 @@ export function ProfilePage() {
   const isOwner = Boolean(currentProfile && profile && currentProfile.uid === profile.uid);
   const isFollowing = Boolean(profile && followingIds.has(profile.uid));
 
+  useEffect(() => {
+    if (!loading && isOwner && !userPickedTabRef.current && completedCommands.length === 0) {
+      if (pendingCommands.length > 0) {
+        setActiveTab('pending');
+      } else if (inProgressCommands.length > 0) {
+        setActiveTab('in_progress');
+      }
+    }
+  }, [loading, isOwner, completedCommands.length, pendingCommands.length, inProgressCommands.length]);
+
   const getTagLabel = (tag: BoundaryTag) => {
     if (tag === 'noface') return t.tag_noface;
     if (tag === 'nonudity') return t.tag_nonudity;
@@ -160,13 +184,39 @@ export function ProfilePage() {
     }
   };
 
+  const handleCommandInputChange = (val: string) => {
+    setCommandInput(val);
+    try {
+      if (val) {
+        window.sessionStorage.setItem(draftStorageKey, val);
+      } else {
+        window.sessionStorage.removeItem(draftStorageKey);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
   const handleSubmitCommand = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || !commandInput.trim()) return;
+
+    if (!currentProfile) {
+      openAuthModal('signup');
+      showToast(t.signInToSendSaved);
+      return;
+    }
+
     setSubmittingCommand(true);
     try {
       await postCommand(profile, commandInput);
       setCommandInput('');
+      try {
+        window.sessionStorage.removeItem(draftStorageKey);
+      } catch {
+        // Ignore storage access errors
+      }
+      userPickedTabRef.current = true;
       setActiveTab('pending');
     } catch (err) {
       if (err instanceof Error) showToast(err.message, 'error');
@@ -207,7 +257,7 @@ export function ProfilePage() {
           </Link>
           <button
             type="button"
-            onClick={openAuthModal}
+            onClick={() => openAuthModal('signup')}
             className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D4FF2A] text-black font-bold text-sm"
           >
             {t.claimTargetPrefix}{normalizedTarget}
@@ -447,7 +497,7 @@ export function ProfilePage() {
               rows={2}
               maxLength={200}
               value={commandInput}
-              onChange={(e) => setCommandInput(e.target.value)}
+              onChange={(e) => handleCommandInputChange(e.target.value)}
               placeholder={`${t.commandPlaceholderPrefix}${profile.username}${t.commandPlaceholderSuffix}`}
               className="w-full rounded-2xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none resize-none"
             />
@@ -496,7 +546,10 @@ export function ProfilePage() {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                userPickedTabRef.current = true;
+                setActiveTab(tab.id);
+              }}
               className={`relative flex-1 min-w-fit min-h-[48px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
                 active
                   ? 'font-bold text-[#E7E9EA]'

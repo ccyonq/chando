@@ -14,6 +14,7 @@ import {
   checkUsernameAvailable,
   claimProfileAtomic,
   completeCommandWithProof,
+  createWelcomeCommandFromChando,
   declineCommandWontDo,
   fetchCommandsByCommander,
   fetchDirectoryProfiles,
@@ -64,9 +65,10 @@ interface ChandoContextValue {
   followingFeedLoading: boolean;
   unreadNotificationsCount: number;
   authModalOpen: boolean;
+  authModalDefaultMode: 'signin' | 'signup';
   toast: ToastMessage | null;
 
-  openAuthModal: () => void;
+  openAuthModal: (defaultMode?: 'signin' | 'signup') => void;
   closeAuthModal: () => void;
   showToast: (text: string, tone?: ToastMessage['tone']) => void;
 
@@ -138,6 +140,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
   const [followingFeedLoading, setFollowingFeedLoading] = useState(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalDefaultMode, setAuthModalDefaultMode] = useState<'signin' | 'signup'>('signin');
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'default') => {
@@ -414,10 +417,25 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
       setLiveProfile(created);
       setLiveProfiles((prev) => [created, ...prev.filter((p) => p.uid !== created.uid)]);
       setAuthModalOpen(false);
-      showToast(`Claimed @${created.username}! Share your link to start receiving dares.`, 'success');
+
+      try {
+        const welcome = await createWelcomeCommandFromChando({
+          targetProfile: created,
+          dareText: t.welcomeDareText,
+          notifMessage: t.welcomeDareNotifMessage,
+        });
+        if (welcome) {
+          setLiveCommands((prev) => mergeCommandLists(prev, [welcome.command]));
+          setLiveNotifications((prev) => [welcome.notification, ...prev]);
+        }
+      } catch {
+        // Welcome dare creation is non-fatal so registration always succeeds
+      }
+
+      showToast(`Claimed @${created.username}!`, 'success');
       return created;
     },
-    [firebaseUser, showToast]
+    [firebaseUser, showToast, t.welcomeDareNotifMessage, t.welcomeDareText]
   );
 
   const loadProfileByUsername = useCallback(
@@ -846,8 +864,12 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     followingFeedLoading,
     unreadNotificationsCount,
     authModalOpen,
+    authModalDefaultMode,
     toast,
-    openAuthModal: () => setAuthModalOpen(true),
+    openAuthModal: (defaultMode: 'signin' | 'signup' = 'signin') => {
+      setAuthModalDefaultMode(defaultMode);
+      setAuthModalOpen(true);
+    },
     closeAuthModal: () => setAuthModalOpen(false),
     showToast,
     signInWithGoogle,

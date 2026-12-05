@@ -521,8 +521,6 @@ service cloud.firestore {
       allow create: if isVerifiedSignedIn() &&
         isValidId(commandId) &&
         isValidCommand(incoming()) &&
-        incoming().commanderUid == request.auth.uid &&
-        incoming().ownerUid != request.auth.uid &&
         incoming().status == 'pending' &&
         incoming().proofImageUrl == '' &&
         incoming().likesCount == 0 &&
@@ -533,9 +531,31 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/profiles/$(incoming().ownerUid)) &&
         get(/databases/$(database)/documents/profiles/$(incoming().ownerUid)).data.username == incoming().ownerUsername &&
-        exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username == incoming().commanderUsername &&
-        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.commanderExp == incoming().commanderExpSnapshot;
+        (
+          (
+            incoming().commanderUid == request.auth.uid &&
+            incoming().ownerUid != request.auth.uid &&
+            exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username == incoming().commanderUsername &&
+            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.commanderExp == incoming().commanderExpSnapshot
+          ) ||
+          (
+            commandId == 'welcome_' + request.auth.uid &&
+            incoming().ownerUid == request.auth.uid &&
+            incoming().commanderUsername == 'chando' &&
+            exists(/databases/$(database)/documents/usernames/chando) &&
+            incoming().commanderUid == get(/databases/$(database)/documents/usernames/chando).data.uid &&
+            incoming().commanderUid != request.auth.uid &&
+            exists(/databases/$(database)/documents/profiles/$(incoming().commanderUid)) &&
+            incoming().commanderDisplayName == get(/databases/$(database)/documents/profiles/$(incoming().commanderUid)).data.displayName &&
+            incoming().commanderAvatarUrl == get(/databases/$(database)/documents/profiles/$(incoming().commanderUid)).data.avatarUrl &&
+            incoming().commanderExpSnapshot == get(/databases/$(database)/documents/profiles/$(incoming().commanderUid)).data.commanderExp &&
+            incoming().text in [
+              'I dare you to show what you are doing right now!',
+              'ท้าให้ถ่ายรูปให้ดูหน่อยว่าตอนนี้กำลังทำอะไรอยู่!'
+            ]
+          )
+        );
 
       allow update: if isVerifiedSignedIn() &&
         isValidId(commandId) &&
@@ -646,10 +666,26 @@ service cloud.firestore {
       allow create: if isVerifiedSignedIn() &&
         isValidId(notificationId) &&
         isValidNotification(incoming()) &&
-        incoming().actorUid == request.auth.uid &&
         incoming().read == false &&
         incoming().createdAt == request.time &&
-        exists(/databases/$(database)/documents/profiles/$(incoming().recipientUid));
+        exists(/databases/$(database)/documents/profiles/$(incoming().recipientUid)) &&
+        (
+          incoming().actorUid == request.auth.uid ||
+          (
+            notificationId == 'ntf_welcome_' + request.auth.uid &&
+            incoming().recipientUid == request.auth.uid &&
+            incoming().type == 'new_command' &&
+            incoming().commandId == 'welcome_' + request.auth.uid &&
+            incoming().actorUsername == 'chando' &&
+            exists(/databases/$(database)/documents/usernames/chando) &&
+            incoming().actorUid == get(/databases/$(database)/documents/usernames/chando).data.uid &&
+            incoming().actorUid != request.auth.uid &&
+            incoming().commandText in [
+              'I dare you to show what you are doing right now!',
+              'ท้าให้ถ่ายรูปให้ดูหน่อยว่าตอนนี้กำลังทำอะไรอยู่!'
+            ]
+          )
+        );
 
       allow update: if isVerifiedSignedIn() &&
         isValidId(notificationId) &&

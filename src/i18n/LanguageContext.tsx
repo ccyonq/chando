@@ -198,6 +198,11 @@ const translations = {
     unlikedToast: 'Like removed.',
     followedToastPrefix: 'Following @',
     unfollowedToastPrefix: 'Unfollowed @',
+    welcomeDareText: 'I dare you to show what you are doing right now!',
+    welcomeDareNotifMessage:
+      '@chando sent your first dare! Tap Will Do and reply with photo proof.',
+    signInToSendSaved: 'Register or sign in to send—your command stays ready here.',
+    readyToSendAfterClaim: 'Profile ready! Press Send Command to submit your dare.',
   },
   th: {
     // Nav & Layout
@@ -380,6 +385,11 @@ const translations = {
     unlikedToast: 'ยกเลิกการถูกใจแล้ว',
     followedToastPrefix: 'ติดตาม @',
     unfollowedToastPrefix: 'เลิกติดตาม @',
+    welcomeDareText: 'ท้าให้ถ่ายรูปให้ดูหน่อยว่าตอนนี้กำลังทำอะไรอยู่!',
+    welcomeDareNotifMessage:
+      '@chando ส่งคำท้าแรกให้คุณแล้ว! กด "รับทำ" แล้วส่งรูปหลักฐานได้เลย',
+    signInToSendSaved: 'สมัครสมาชิกหรือเข้าสู่ระบบเพื่อส่งคำสั่ง ข้อความของคุณยังอยู่ครบ',
+    readyToSendAfterClaim: 'โปรไฟล์พร้อมแล้ว! กดปุ่มส่งคำสั่งเพื่อส่งคำท้าได้เลย',
   },
 } as const;
 

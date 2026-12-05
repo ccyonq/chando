@@ -79,7 +79,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           ) : (
             <button
               type="button"
-              onClick={openAuthModal}
+              onClick={() => openAuthModal()}
               className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#D4FF2A] text-black font-semibold text-xs whitespace-nowrap shrink-0"
             >
               {t.signIn}
@@ -160,7 +160,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {!currentProfile && (
               <button
                 type="button"
-                onClick={openAuthModal}
+                onClick={() => openAuthModal('signup')}
                 className="w-full min-h-[46px] rounded-full bg-[#D4FF2A] text-black font-bold text-sm hover:opacity-90 transition-opacity whitespace-nowrap"
               >
                 {t.claimHandle}

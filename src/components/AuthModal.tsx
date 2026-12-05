@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Loader2, Mail, RefreshCw, X } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -13,23 +13,34 @@ import {
 export function AuthModal() {
   const {
     authModalOpen,
+    authModalDefaultMode,
     closeAuthModal,
     firebaseReady,
     needsUsernameSetup,
     needsEmailVerification,
     firebaseUser,
+    profiles,
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
     resendVerificationEmail,
     refreshAuthUser,
     claimUsername,
+    showToast,
   } = useChando();
 
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>(authModalDefaultMode);
+
+  useEffect(() => {
+    if (authModalOpen) {
+      setMode(authModalDefaultMode);
+      setError(null);
+    }
+  }, [authModalOpen, authModalDefaultMode]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -102,7 +113,25 @@ export function AuthModal() {
         bio: bio.trim(),
         boundaryTags,
       });
-      navigate(`/${profile.username}`);
+
+      const currentPathHandle = normalizeUsername(location.pathname.replace(/^\//, ''));
+      const isUtilityRoute =
+        location.pathname === '/' ||
+        location.pathname === '/discover' ||
+        location.pathname === '/notifications';
+      const isViewingExistingProfile =
+        !isUtilityRoute &&
+        Boolean(currentPathHandle) &&
+        (currentPathHandle === profile.username ||
+          profiles.some((p) => p.username === currentPathHandle));
+
+      if (isViewingExistingProfile) {
+        if (currentPathHandle !== profile.username) {
+          showToast(t.readyToSendAfterClaim, 'success');
+        }
+      } else {
+        navigate(`/${profile.username}`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not claim username.');
     } finally {
