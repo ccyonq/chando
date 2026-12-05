@@ -96,9 +96,8 @@ interface ChandoContextValue {
     hallOfFame: string[];
   }) => Promise<void>;
 
-  uploadHallOfFamePhoto: (slotIndex: number, compressed: CompressedImageResult) => Promise<void>;
   pinProofToHallOfFame: (proofImageUrl: string) => Promise<void>;
-  removeHallOfFamePhoto: (slotIndex: number) => Promise<void>;
+  unpinProofFromHallOfFame: (proofImageUrl: string) => Promise<void>;
 
   postCommand: (owner: ChandoProfile, text: string) => Promise<ChandoCommand>;
   acceptCommand: (command: ChandoCommand) => Promise<void>;
@@ -496,44 +495,44 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     [currentProfile, isDemoMode, showToast]
   );
 
-  const uploadHallOfFamePhoto = useCallback(
-    async (slotIndex: number, compressed: CompressedImageResult) => {
-      if (!currentProfile) throw new Error('Sign in to customize your Hall of Fame.');
-      let imageUrl = compressed.previewUrl;
-
-      if (!isDemoMode && !currentProfile.isDemo) {
-        const ext = compressed.mimeType === 'image/webp' ? 'webp' : 'jpg';
-        imageUrl = await uploadCompressedImageToStorage(
-          `hall_of_fame/${currentProfile.uid}/slot_${slotIndex}_${Date.now()}.${ext}`,
-          compressed
-        );
-      }
-
-      const nextHof = [...currentProfile.hallOfFame];
-      if (slotIndex < nextHof.length) {
-        nextHof[slotIndex] = imageUrl;
-      } else {
-        nextHof.push(imageUrl);
-      }
-
-      await saveProfileEdits({
-        displayName: currentProfile.displayName,
-        bio: currentProfile.bio,
-        avatarUrl: currentProfile.avatarUrl,
-        hallOfFame: nextHof.slice(0, 3),
-      });
-    },
-    [currentProfile, isDemoMode, saveProfileEdits]
-  );
-
   const pinProofToHallOfFame = useCallback(
     async (proofImageUrl: string) => {
       if (!currentProfile) return;
-      if (currentProfile.hallOfFame.includes(proofImageUrl)) {
-        showToast('Already pinned in your Hall of Fame.');
+      const sourceCommands =
+        isDemoMode || currentProfile.isDemo ? demoCommands : liveCommands;
+      const validProofUrls = new Set(
+        sourceCommands
+          .filter(
+            (c) =>
+              c.ownerUid === currentProfile.uid &&
+              c.status === 'completed' &&
+              Boolean(c.proofImageUrl)
+          )
+          .map((c) => c.proofImageUrl)
+      );
+
+      if (!validProofUrls.has(proofImageUrl)) {
+        showToast('Only completed command proofs can be pinned to Hall of Fame.', 'error');
         return;
       }
-      const nextHof = [proofImageUrl, ...currentProfile.hallOfFame].slice(0, 3);
+
+      const cleanExisting = currentProfile.hallOfFame.filter((url) =>
+        validProofUrls.has(url)
+      );
+
+      if (cleanExisting.includes(proofImageUrl)) {
+        const nextHof = cleanExisting.filter((url) => url !== proofImageUrl);
+        await saveProfileEdits({
+          displayName: currentProfile.displayName,
+          bio: currentProfile.bio,
+          avatarUrl: currentProfile.avatarUrl,
+          hallOfFame: nextHof,
+        });
+        showToast('Unpinned from Hall of Fame.');
+        return;
+      }
+
+      const nextHof = [proofImageUrl, ...cleanExisting].slice(0, 3);
       await saveProfileEdits({
         displayName: currentProfile.displayName,
         bio: currentProfile.bio,
@@ -542,21 +541,22 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
       });
       showToast('Pinned proof to Hall of Fame!', 'success');
     },
-    [currentProfile, saveProfileEdits, showToast]
+    [currentProfile, isDemoMode, demoCommands, liveCommands, saveProfileEdits, showToast]
   );
 
-  const removeHallOfFamePhoto = useCallback(
-    async (slotIndex: number) => {
+  const unpinProofFromHallOfFame = useCallback(
+    async (proofImageUrl: string) => {
       if (!currentProfile) return;
-      const nextHof = currentProfile.hallOfFame.filter((_, idx) => idx !== slotIndex);
+      const nextHof = currentProfile.hallOfFame.filter((url) => url !== proofImageUrl);
       await saveProfileEdits({
         displayName: currentProfile.displayName,
         bio: currentProfile.bio,
         avatarUrl: currentProfile.avatarUrl,
         hallOfFame: nextHof,
       });
+      showToast('Unpinned from Hall of Fame.');
     },
-    [currentProfile, saveProfileEdits]
+    [currentProfile, saveProfileEdits, showToast]
   );
 
   const postCommand = useCallback(
@@ -1040,9 +1040,8 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     claimUsername,
     loadProfileByUsername,
     saveProfileEdits,
-    uploadHallOfFamePhoto,
     pinProofToHallOfFame,
-    removeHallOfFamePhoto,
+    unpinProofFromHallOfFame,
     postCommand,
     acceptCommand,
     declineCommand,

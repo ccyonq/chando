@@ -11,7 +11,7 @@ import {
 import { useChando } from '../context/ChandoContext';
 import { getTotalProfileExp, normalizeUsername } from '../utils/gamification';
 import { Avatar } from './Avatar';
-import { RankBadge } from './RankBadge';
+import { OfficialBadge, RankBadge } from './RankBadge';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const {
@@ -54,7 +54,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           to="/"
           className="font-display font-extrabold text-xl tracking-tight text-[#D4FF2A] whitespace-nowrap shrink-0"
         >
-          Chando
+          CHANDO
         </Link>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -67,6 +67,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <span className="text-xs font-mono text-[#E7E9EA] truncate max-w-[110px]">
                 @{currentProfile.username}
               </span>
+              <OfficialBadge username={currentProfile.username} size="sm" />
             </Link>
           ) : (
             <button
@@ -89,7 +90,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               to="/"
               className="inline-block px-3 font-display font-extrabold text-2xl tracking-tight text-[#D4FF2A] whitespace-nowrap"
             >
-              Chando
+              CHANDO
             </Link>
 
             <nav className="space-y-1" aria-label="Primary navigation">
@@ -215,8 +216,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     size="sm"
                   />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#E7E9EA] truncate">
-                      {currentProfile.displayName}
+                    <p className="text-sm font-semibold text-[#E7E9EA] truncate flex items-center gap-1">
+                      <span className="truncate">{currentProfile.displayName}</span>
+                      <OfficialBadge username={currentProfile.username} size="sm" />
                     </p>
                     <p className="text-xs text-[#71767B] font-mono truncate">
                       @{currentProfile.username}
@@ -318,8 +320,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 >
                   <Avatar src={p.avatarUrl} name={p.displayName} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-[#E7E9EA] group-hover:text-[#D4FF2A] truncate transition-colors">
-                      {p.displayName}
+                    <p className="text-sm font-semibold text-[#E7E9EA] group-hover:text-[#D4FF2A] truncate transition-colors flex items-center gap-1">
+                      <span className="truncate">{p.displayName}</span>
+                      <OfficialBadge username={p.username} size="sm" />
                     </p>
                     <div className="flex items-center gap-1.5 text-xs text-[#71767B]">
                       <span className="font-mono truncate">@{p.username}</span>

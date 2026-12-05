@@ -102,7 +102,7 @@ export async function generateShareCardDataUrl(options: ShareCardOptions): Promi
   ctx.fillStyle = '#D4FF2A';
   ctx.font = '800 44px "Bricolage Grotesque", system-ui, sans-serif';
   ctx.textBaseline = 'top';
-  ctx.fillText('Chando', 96, 102);
+  ctx.fillText('CHANDO', 96, 102);
 
   const progress = calculateLevelProgress(profileExp);
   ctx.fillStyle = '#71767B';

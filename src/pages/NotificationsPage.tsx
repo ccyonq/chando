@@ -11,6 +11,7 @@ import {
 import { useChando } from '../context/ChandoContext';
 import { formatRelativeTime } from '../utils/gamification';
 import { NotificationType } from '../types/chando';
+import { OfficialBadge } from '../components/RankBadge';
 
 function NotificationIcon({ type }: { type: NotificationType }) {
   switch (type) {
@@ -115,10 +116,11 @@ export function NotificationsPage() {
                 <div className="pt-1 flex items-center gap-3 text-xs">
                   <Link
                     to={`/${ntf.actorUsername}`}
-                    className="text-[#D4FF2A] hover:underline font-mono"
+                    className="text-[#D4FF2A] hover:underline font-mono inline-flex items-center gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    @{ntf.actorUsername}
+                    <span>@{ntf.actorUsername}</span>
+                    <OfficialBadge username={ntf.actorUsername} size="sm" />
                   </Link>
                   {!ntf.read && (
                     <span className="text-[#71767B]">Unread · Click to dismiss</span>

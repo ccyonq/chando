@@ -19,7 +19,7 @@ import {
   normalizeUsername,
 } from '../utils/gamification';
 import { Avatar } from '../components/Avatar';
-import { RankBadge, TopCommanderBadge } from '../components/RankBadge';
+import { OfficialBadge, RankBadge, TopCommanderBadge } from '../components/RankBadge';
 import { HallOfFameGrid } from '../components/HallOfFameGrid';
 import { CommandCard } from '../components/CommandCard';
 import { ShareCardModal } from '../components/ShareCardModal';
@@ -39,9 +39,8 @@ export function ProfilePage() {
     openAuthModal,
     loadProfileByUsername,
     saveProfileEdits,
-    uploadHallOfFamePhoto,
     pinProofToHallOfFame,
-    removeHallOfFamePhoto,
+    unpinProofFromHallOfFame,
     postCommand,
     acceptCommand,
     declineCommand,
@@ -195,8 +194,9 @@ export function ProfilePage() {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div className="min-w-0">
-          <h1 className="text-base font-display font-bold text-[#E7E9EA] truncate leading-tight">
-            {profile.displayName}
+          <h1 className="text-base font-display font-bold text-[#E7E9EA] truncate leading-tight inline-flex items-center gap-1.5 max-w-full">
+            <span className="truncate">{profile.displayName}</span>
+            <OfficialBadge username={profile.username} size="sm" />
           </h1>
           <p className="text-xs text-[#71767B] font-mono tabular-nums">
             {profile.completedCount} completed proofs
@@ -234,8 +234,9 @@ export function ProfilePage() {
 
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h2 className="text-xl font-display font-extrabold text-[#E7E9EA] tracking-tight">
-              {profile.displayName}
+            <h2 className="text-xl font-display font-extrabold text-[#E7E9EA] tracking-tight inline-flex items-center gap-1.5">
+              <span>{profile.displayName}</span>
+              <OfficialBadge username={profile.username} size="md" />
             </h2>
             <RankBadge exp={totalProfileExp} />
             {isTopCommander(profile.commanderExp) && (
@@ -296,12 +297,16 @@ export function ProfilePage() {
         </div>
       </section>
 
-      {/* 4. 3-Image Hall of Fame Grid */}
+      {/* 4. 3-Image Hall of Fame Grid (Pinned Completed Commands Only) */}
       <HallOfFameGrid
-        photos={profile.hallOfFame}
+        pinnedUrls={profile.hallOfFame}
+        completedCommands={completedCommands}
         isOwner={isOwner}
-        onUploadSlot={uploadHallOfFamePhoto}
-        onRemoveSlot={removeHallOfFamePhoto}
+        onUnpinProof={unpinProofFromHallOfFame}
+        onEmptySlotClick={() => {
+          setActiveTab('completed');
+          showToast('Tap Pin on any completed proof below.');
+        }}
       />
 
       {/* Visitor Command Composer OR Owner Self-Post Prohibition Notice */}

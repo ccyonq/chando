@@ -5,7 +5,7 @@ import { useChando } from '../context/ChandoContext';
 import { ChandoCommand } from '../types/chando';
 import { calculateAcceptanceRate, getTotalProfileExp, normalizeUsername } from '../utils/gamification';
 import { Avatar } from '../components/Avatar';
-import { RankBadge } from '../components/RankBadge';
+import { OfficialBadge, RankBadge } from '../components/RankBadge';
 import { CommandCard } from '../components/CommandCard';
 import { ShareCardModal } from '../components/ShareCardModal';
 
@@ -131,8 +131,9 @@ export function DiscoverPage() {
                 <div className="flex items-center gap-3 min-w-0">
                   <Avatar src={p.avatarUrl} name={p.displayName} size="md" />
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#E7E9EA] truncate">
-                      {p.displayName}
+                    <p className="text-sm font-bold text-[#E7E9EA] truncate flex items-center gap-1">
+                      <span className="truncate">{p.displayName}</span>
+                      <OfficialBadge username={p.username} size="sm" />
                     </p>
                     <p className="text-xs text-[#71767B] font-mono truncate">
                       @{p.username}

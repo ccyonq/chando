@@ -103,7 +103,7 @@ export function AuthModal() {
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#2F3336]">
           <span className="font-display font-extrabold text-xl text-[#D4FF2A] tracking-tight">
-            Chando
+            CHANDO
           </span>
           {!needsUsernameSetup && !needsEmailVerification && (
             <button

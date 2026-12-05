@@ -19,8 +19,9 @@ import {
   formatBytes,
 } from '../utils/imageCompressor';
 import { Avatar } from './Avatar';
-import { TopCommanderBadge } from './RankBadge';
+import { OfficialBadge, TopCommanderBadge } from './RankBadge';
 import { CountdownTimer } from './CountdownTimer';
+import { PhotoLightbox } from './PhotoLightbox';
 
 interface CommandCardProps {
   command: ChandoCommand;
@@ -55,6 +56,7 @@ export function CommandCard({
   const [pendingProof, setPendingProof] = useState<CompressedImageResult | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [imageBroken, setImageBroken] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
@@ -111,9 +113,10 @@ export function CommandCard({
             <div className="flex items-center gap-1.5 min-w-0">
               <Link
                 to={`/${command.commanderUsername}`}
-                className="font-semibold text-[#E7E9EA] hover:underline truncate"
+                className="font-semibold text-[#E7E9EA] hover:underline truncate inline-flex items-center gap-1"
               >
-                {command.commanderDisplayName}
+                <span className="truncate">{command.commanderDisplayName}</span>
+                <OfficialBadge username={command.commanderUsername} size="sm" />
               </Link>
               <Link
                 to={`/${command.commanderUsername}`}
@@ -132,13 +135,14 @@ export function CommandCard({
           </div>
 
           {showOwnerHeader && (
-            <div className="mt-0.5 text-xs text-[#71767B]">
-              Commanded{' '}
+            <div className="mt-0.5 text-xs text-[#71767B] flex items-center gap-1 flex-wrap">
+              <span>Commanded</span>
               <Link
                 to={`/${command.ownerUsername}`}
-                className="text-[#E7E9EA] hover:text-[#D4FF2A] font-medium transition-colors"
+                className="text-[#E7E9EA] hover:text-[#D4FF2A] font-medium transition-colors inline-flex items-center gap-1"
               >
-                @{command.ownerUsername}
+                <span>@{command.ownerUsername}</span>
+                <OfficialBadge username={command.ownerUsername} size="sm" />
               </Link>
             </div>
           )}
@@ -153,13 +157,20 @@ export function CommandCard({
             <div className="mt-3">
               <div className="relative rounded-2xl overflow-hidden border border-[#2F3336] bg-[#0D0F12]">
                 {!imageBroken ? (
-                  <img
-                    src={command.proofImageUrl}
-                    alt={`Photo proof by @${command.ownerUsername} for "${command.text}"`}
-                    referrerPolicy="no-referrer"
-                    onError={() => setImageBroken(true)}
-                    className="w-full max-h-[480px] object-cover block"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    aria-label={`View full photo proof for "${command.text}"`}
+                    className="w-full block cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4FF2A]"
+                  >
+                    <img
+                      src={command.proofImageUrl}
+                      alt={`Photo proof by @${command.ownerUsername} for "${command.text}"`}
+                      referrerPolicy="no-referrer"
+                      onError={() => setImageBroken(true)}
+                      className="w-full max-h-[480px] object-cover block transition-transform duration-200 hover:scale-[1.01]"
+                    />
+                  </button>
                 ) : (
                   <div className="h-56 flex flex-col items-center justify-center gap-2 text-[#71767B]">
                     <Camera className="w-6 h-6" />
@@ -374,6 +385,13 @@ export function CommandCard({
           )}
         </div>
       </div>
+
+      {lightboxOpen && command.proofImageUrl && (
+        <PhotoLightbox
+          command={command}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </article>
   );
 }

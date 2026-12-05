@@ -1,5 +1,27 @@
-import { Award, Crown, Flame, ShieldCheck, Star, Zap } from 'lucide-react';
-import { calculateLevelProgress, isTopCommander } from '../utils/gamification';
+import { Award, Check, Crown, Flame, ShieldCheck, Star, Zap } from 'lucide-react';
+import { calculateLevelProgress, isOfficialProfile, isTopCommander } from '../utils/gamification';
+
+export function OfficialBadge({
+  username,
+  size = 'md',
+}: {
+  username?: string | null;
+  size?: 'sm' | 'md';
+}) {
+  if (!isOfficialProfile(username)) return null;
+  const dims = size === 'sm' ? 'w-3.5 h-3.5' : 'w-[18px] h-[18px]';
+  const iconDims = size === 'sm' ? 'w-2.5 h-2.5' : 'w-3 h-3';
+
+  return (
+    <span
+      className={`inline-flex items-center justify-center ${dims} rounded-full bg-[#D4FF2A] text-black shrink-0 align-middle`}
+      title="Official Chando Account"
+      aria-label="Official Chando Account"
+    >
+      <Check className={`${iconDims} stroke-[3]`} />
+    </span>
+  );
+}
 
 export function RankBadge({ exp }: { exp: number }) {
   const { level, rank } = calculateLevelProgress(exp);

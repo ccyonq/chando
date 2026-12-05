@@ -32,7 +32,7 @@ export const DEMO_PROFILES: ChandoProfile[] = [
     displayName: 'Kenji Sato',
     bio: 'Late-night apartment chef & street runner. Drop a dish, spice challenge, or fridge-raid dare. I answer with hot pans only.',
     avatarUrl: avatarKenji,
-    hallOfFame: [proofPadKrapow, proofLatteArt, proofCorgiHat],
+    hallOfFame: [proofPadKrapow],
     ownerExp: 1020, // Lv 21 Verified Legend
     commanderExp: 165, // Top Commander!
     completedCount: 34,

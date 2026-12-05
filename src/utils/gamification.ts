@@ -107,6 +107,13 @@ export function normalizeUsername(raw: string): string {
     .slice(0, 20);
 }
 
+export const OFFICIAL_USERNAMES = new Set(['chando']);
+
+export function isOfficialProfile(username?: string | null): boolean {
+  if (!username) return false;
+  return OFFICIAL_USERNAMES.has(normalizeUsername(username));
+}
+
 export function validateUsername(username: string): string | null {
   if (username.length < 3) return 'Username must be at least 3 characters.';
   if (username.length > 20) return 'Username must be 20 characters or fewer.';
