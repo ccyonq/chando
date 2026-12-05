@@ -128,6 +128,8 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [liveProfile, setLiveProfile] = useState<ChandoProfile | null>(null);
+  const [resolvedProfileUid, setResolvedProfileUid] = useState<string | null>(null);
+  const latestAuthUidRef = useRef<string | null>(null);
   const [liveProfiles, setLiveProfiles] = useState<ChandoProfile[]>([]);
   const [liveCommands, setLiveCommands] = useState<ChandoCommand[]>([]);
   const [liveNotifications, setLiveNotifications] = useState<ChandoNotification[]>([]);
@@ -173,11 +175,17 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     }
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const targetUid = user?.uid ?? null;
+      latestAuthUidRef.current = targetUid;
       setFirebaseUser(user);
+
       if (user) {
+        setResolvedProfileUid((prev) => (prev === user.uid ? prev : null));
         try {
           const prof = await fetchProfileByUid(user.uid);
+          if (latestAuthUidRef.current !== user.uid) return;
           setLiveProfile(prof);
+          setResolvedProfileUid(user.uid);
           if (prof) {
             setLiveProfiles((prev) => {
               const exists = prev.some((p) => p.uid === prof.uid);
@@ -187,6 +195,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
               fetchUserNotifications(user.uid),
               fetchFollowingIds(user.uid),
             ]);
+            if (latestAuthUidRef.current !== user.uid) return;
             setLiveNotifications(notifs);
             setFollowingIds(new Set(fIds));
           } else {
@@ -194,11 +203,13 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
             setFollowingIds(new Set());
           }
         } catch {
+          if (latestAuthUidRef.current !== user.uid) return;
           setLiveProfile(null);
           setFollowingIds(new Set());
         }
       } else {
         setLiveProfile(null);
+        setResolvedProfileUid(null);
         setLiveNotifications([]);
         setLiveLikedIds(new Set());
         setFollowingIds(new Set());
@@ -280,14 +291,23 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     [notifications]
   );
 
-  const needsUsernameSetup = Boolean(firebaseUser && firebaseUser.emailVerified && !liveProfile);
-  const needsEmailVerification = Boolean(firebaseUser && !firebaseUser.emailVerified);
+  const needsUsernameSetup = Boolean(
+    authReady &&
+      firebaseUser &&
+      firebaseUser.emailVerified &&
+      resolvedProfileUid === firebaseUser.uid &&
+      !liveProfile
+  );
+  const needsEmailVerification = Boolean(
+    authReady && firebaseUser && !firebaseUser.emailVerified
+  );
 
   const signInWithGoogle = useCallback(async () => {
     if (!auth) throw new Error('Firebase Auth is not configured.');
     const result = await signInWithPopup(auth, googleProvider);
     const existing = await fetchProfileByUid(result.user.uid);
     setLiveProfile(existing);
+    setResolvedProfileUid(result.user.uid);
     if (existing) {
       setAuthModalOpen(false);
       showToast(`Signed in as @${existing.username}`, 'success');
@@ -301,6 +321,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
       if (result.user.emailVerified) {
         const existing = await fetchProfileByUid(result.user.uid);
         setLiveProfile(existing);
+        setResolvedProfileUid(result.user.uid);
         if (existing) {
           setAuthModalOpen(false);
           showToast(`Signed in as @${existing.username}`, 'success');
@@ -332,6 +353,18 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     const updated = auth.currentUser;
     setFirebaseUser(updated ? ({ ...updated } as User) : null);
     if (updated?.emailVerified) {
+      try {
+        const existing = await fetchProfileByUid(updated.uid);
+        setLiveProfile(existing);
+        setResolvedProfileUid(updated.uid);
+        if (existing) {
+          setAuthModalOpen(false);
+          showToast(`Signed in as @${existing.username}`, 'success');
+          return;
+        }
+      } catch {
+        // Non-fatal
+      }
       showToast('Email verified! Claim your @username to finish.', 'success');
     } else {
       showToast('Still waiting for email verification.', 'error');
@@ -342,6 +375,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     if (auth) {
       await firebaseSignOut(auth);
       setLiveProfile(null);
+      setResolvedProfileUid(null);
       setLiveNotifications([]);
       setLiveLikedIds(new Set());
       setFollowingIds(new Set());
