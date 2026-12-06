@@ -34,8 +34,7 @@ service cloud.firestore {
 
     function isNotBanned() {
       return !exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) ||
-        !('banned' in get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data) ||
-        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.banned != true;
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('banned', false) != true;
     }
 
     function incoming() {
@@ -161,10 +160,8 @@ service cloud.firestore {
     function isValidFollow(data, followerUid, followingUid) {
       return data.keys().hasAll(['followerUid', 'followingUid', 'createdAt']) &&
         data.keys().hasOnly(['followerUid', 'followingUid', 'createdAt']) &&
-        isValidId(data.followerUid) &&
         data.followerUid == followerUid &&
         data.followerUid == request.auth.uid &&
-        isValidId(data.followingUid) &&
         data.followingUid == followingUid &&
         data.followingUid != data.followerUid &&
         data.createdAt is timestamp;
@@ -410,36 +407,14 @@ service cloud.firestore {
         existsAfter(/databases/$(database)/documents/usernames/$(incoming().username)) &&
         getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.uid == uid;
 
-      allow update: if isVerifiedSignedIn() &&
-        isValidId(uid) &&
-        isValidProfile(incoming(), uid) &&
-        incoming().uid == existing().uid &&
-        incoming().username == existing().username &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          // Action 0: Official admin bans or unbans a non-admin account
-          (
-            uid != request.auth.uid &&
-            existing().username != 'chando' &&
-            'banned' in incoming() &&
-            incoming().banned is bool &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['banned', 'banReason', 'bannedAt', 'updatedAt']) &&
-            isAdmin()
-          ) ||
-          // Action 0B: Official admin sets user level (adjusts EXP cleanly)
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['ownerExp', 'commanderExp', 'updatedAt']) &&
-            isAdmin()
-          ) ||
-          // Action 0C: Official admin curates featured doers list and order
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['featured', 'featuredOrder', 'updatedAt']) &&
-            isAdmin()
-          ) ||
+      function isAllowedProfileUpdate(targetUid) {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let inc = request.resource.data;
+        let ex = resource.data;
+        return (
           // Action 1: Owner updates profile identity / bio / Hall of Fame / allowed boundary tags
           (
-            isOwner(uid) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
+            changed.hasOnly([
               'displayName',
               'bio',
               'avatarUrl',
@@ -447,136 +422,180 @@ service cloud.firestore {
               'boundaryTags',
               'updatedAt'
             ]) &&
+            isOwner(targetUid) &&
+            isValidProfile(inc, targetUid) &&
             isNotBanned()
+          ) ||
+          // Action 9/10: Atomic +/-1 followingCount when owner follows or unfollows target
+          (
+            changed.hasOnly(['followingCount', 'lastFollowUid', 'updatedAt']) &&
+            isOwner(targetUid) &&
+            'lastFollowUid' in inc &&
+            isValidId(inc.lastFollowUid) &&
+            inc.lastFollowUid != targetUid &&
+            inc.followingCount is int &&
+            inc.followingCount >= 0 &&
+            (
+              (
+                inc.followingCount == ex.get('followingCount', 0) + 1 &&
+                !exists(/databases/$(database)/documents/profiles/$(targetUid)/following/$(inc.lastFollowUid)) &&
+                existsAfter(/databases/$(database)/documents/profiles/$(targetUid)/following/$(inc.lastFollowUid))
+              ) ||
+              (
+                (
+                  (ex.get('followingCount', 0) == 0 && inc.followingCount == 0) ||
+                  (ex.get('followingCount', 0) >= 1 && inc.followingCount == ex.get('followingCount', 0) - 1)
+                ) &&
+                exists(/databases/$(database)/documents/profiles/$(targetUid)/following/$(inc.lastFollowUid)) &&
+                !existsAfter(/databases/$(database)/documents/profiles/$(targetUid)/following/$(inc.lastFollowUid))
+              )
+            )
+          ) ||
+          // Action 11/12: Atomic +/-1 followersCount on target profile when follower creates/deletes follow doc
+          (
+            changed.hasOnly(['followersCount', 'lastFollowUid', 'updatedAt']) &&
+            request.auth.uid != targetUid &&
+            'lastFollowUid' in inc &&
+            inc.lastFollowUid == request.auth.uid &&
+            inc.followersCount is int &&
+            inc.followersCount >= 0 &&
+            (
+              (
+                inc.followersCount == ex.get('followersCount', 0) + 1 &&
+                !exists(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(targetUid)) &&
+                existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(targetUid))
+              ) ||
+              (
+                (
+                  (ex.get('followersCount', 0) == 0 && inc.followersCount == 0) ||
+                  (ex.get('followersCount', 0) >= 1 && inc.followersCount == ex.get('followersCount', 0) - 1)
+                ) &&
+                exists(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(targetUid)) &&
+                !existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(targetUid))
+              )
+            )
+          ) ||
+          // Action 5/6: Atomic +/-10 Owner EXP on verified unique like/unlike (likes enforces isNotBanned & block check)
+          (
+            changed.hasOnly(['ownerExp', 'lastExpCommandId', 'updatedAt']) &&
+            request.auth.uid != targetUid &&
+            'lastExpCommandId' in inc &&
+            isValidId(inc.lastExpCommandId) &&
+            inc.ownerExp is int &&
+            inc.ownerExp >= 0 &&
+            (
+              (
+                inc.ownerExp == ex.ownerExp + 10 &&
+                !exists(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid))
+              ) ||
+              (
+                inc.ownerExp == ex.ownerExp - 10 &&
+                exists(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid))
+              )
+            ) &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.ownerUid == targetUid &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'completed'
+          ) ||
+          // Action 7/8: Atomic +/-5 Commander EXP on verified unique like/unlike (likes enforces isNotBanned & block check)
+          (
+            changed.hasOnly(['commanderExp', 'lastExpCommandId', 'updatedAt']) &&
+            'lastExpCommandId' in inc &&
+            isValidId(inc.lastExpCommandId) &&
+            inc.commanderExp is int &&
+            inc.commanderExp >= 0 &&
+            (
+              (
+                inc.commanderExp == ex.commanderExp + 5 &&
+                !exists(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid))
+              ) ||
+              (
+                inc.commanderExp == ex.commanderExp - 5 &&
+                exists(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)/likes/$(request.auth.uid))
+              )
+            ) &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.commanderUid == targetUid &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.ownerUid != request.auth.uid &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'completed'
           ) ||
           // Action 2: Owner increments acceptedCount atomically when accepting a command
           (
-            isOwner(uid) &&
-            'lastExpCommandId' in incoming() &&
-            isValidId(incoming().lastExpCommandId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['acceptedCount', 'lastExpCommandId', 'updatedAt']) &&
-            incoming().acceptedCount == existing().acceptedCount + 1 &&
+            changed.hasOnly(['acceptedCount', 'lastExpCommandId', 'updatedAt']) &&
+            isOwner(targetUid) &&
+            'lastExpCommandId' in inc &&
+            isValidId(inc.lastExpCommandId) &&
+            inc.acceptedCount is int &&
+            inc.acceptedCount == ex.acceptedCount + 1 &&
             isNotBanned() &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'pending' &&
-            getAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'in_progress'
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.ownerUid == targetUid &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'pending' &&
+            getAfter(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'in_progress'
           ) ||
           // Action 3: Owner increments declinedCount atomically when declining a command
           (
-            isOwner(uid) &&
-            'lastExpCommandId' in incoming() &&
-            isValidId(incoming().lastExpCommandId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['declinedCount', 'lastExpCommandId', 'updatedAt']) &&
-            incoming().declinedCount == existing().declinedCount + 1 &&
+            changed.hasOnly(['declinedCount', 'lastExpCommandId', 'updatedAt']) &&
+            isOwner(targetUid) &&
+            'lastExpCommandId' in inc &&
+            isValidId(inc.lastExpCommandId) &&
+            inc.declinedCount is int &&
+            inc.declinedCount == ex.declinedCount + 1 &&
             isNotBanned() &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'pending' &&
-            getAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'declined'
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.ownerUid == targetUid &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'pending' &&
+            getAfter(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'declined'
           ) ||
           // Action 4: Admin increments completedCount atomically when approving a proof
           (
-            'lastExpCommandId' in incoming() &&
-            isValidId(incoming().lastExpCommandId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['completedCount', 'lastExpCommandId', 'updatedAt']) &&
-            incoming().completedCount == existing().completedCount + 1 &&
+            changed.hasOnly(['completedCount', 'lastExpCommandId', 'updatedAt']) &&
+            'lastExpCommandId' in inc &&
+            isValidId(inc.lastExpCommandId) &&
+            inc.completedCount is int &&
+            inc.completedCount == ex.completedCount + 1 &&
             isAdmin() &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'in_progress' &&
-            getAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.ownerUid == targetUid &&
+            get(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'in_progress' &&
+            getAfter(/databases/$(database)/documents/commands/$(inc.lastExpCommandId)).data.status == 'completed'
           ) ||
-          // Action 5: Atomic +10 Owner EXP on verified unique like (likes create enforces isNotBanned & block check)
+          // Action 0: Official admin bans or unbans a non-admin account
           (
-            request.auth.uid != uid &&
-            'lastExpCommandId' in incoming() &&
-            isValidId(incoming().lastExpCommandId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['ownerExp', 'lastExpCommandId', 'updatedAt']) &&
-            incoming().ownerExp == existing().ownerExp + 10 &&
-            !exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+            changed.hasOnly(['banned', 'banReason', 'bannedAt', 'updatedAt']) &&
+            targetUid != request.auth.uid &&
+            ex.username != 'chando' &&
+            'banned' in inc &&
+            inc.banned is bool &&
+            (!('banReason' in inc) || (inc.banReason is string && inc.banReason.size() <= 200)) &&
+            (!('bannedAt' in inc) || inc.bannedAt == null || inc.bannedAt is timestamp) &&
+            isAdmin()
           ) ||
-          // Action 6: Atomic -10 Owner EXP on verified unlike (likes delete enforces isNotBanned)
+          // Action 0B: Official admin sets user level (adjusts EXP cleanly)
           (
-            request.auth.uid != uid &&
-            'lastExpCommandId' in incoming() &&
-            isValidId(incoming().lastExpCommandId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['ownerExp', 'lastExpCommandId', 'updatedAt']) &&
-            incoming().ownerExp == existing().ownerExp - 10 &&
-            exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            !existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid == uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
+            changed.hasOnly(['ownerExp', 'commanderExp', 'updatedAt']) &&
+            inc.ownerExp is int &&
+            inc.ownerExp >= 0 &&
+            inc.commanderExp is int &&
+            inc.commanderExp >= 0 &&
+            isAdmin()
           ) ||
-          // Action 7: Atomic +5 Commander EXP on verified unique like (likes create enforces isNotBanned & block check)
+          // Action 0C: Official admin curates featured doers list and order
           (
-            'lastExpCommandId' in incoming() &&
-            isValidId(incoming().lastExpCommandId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['commanderExp', 'lastExpCommandId', 'updatedAt']) &&
-            incoming().commanderExp == existing().commanderExp + 5 &&
-            !exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.commanderUid == uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid != request.auth.uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
-          ) ||
-          // Action 8: Atomic -5 Commander EXP on verified unlike (likes delete enforces isNotBanned)
-          (
-            'lastExpCommandId' in incoming() &&
-            isValidId(incoming().lastExpCommandId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['commanderExp', 'lastExpCommandId', 'updatedAt']) &&
-            incoming().commanderExp == existing().commanderExp - 5 &&
-            exists(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            !existsAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)/likes/$(request.auth.uid)) &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.commanderUid == uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.ownerUid != request.auth.uid &&
-            get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'completed'
-          ) ||
-          // Action 9: Atomic +1 followingCount when owner follows targetUid
-          (
-            isOwner(uid) &&
-            'lastFollowUid' in incoming() &&
-            isValidId(incoming().lastFollowUid) &&
-            incoming().lastFollowUid != uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['followingCount', 'lastFollowUid', 'updatedAt']) &&
-            ((!('followingCount' in existing()) && incoming().followingCount == 1) || ('followingCount' in existing() && incoming().followingCount == existing().followingCount + 1)) &&
-            !exists(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid)) &&
-            existsAfter(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid))
-          ) ||
-          // Action 10: Atomic -1 followingCount when owner unfollows targetUid
-          (
-            isOwner(uid) &&
-            'lastFollowUid' in incoming() &&
-            isValidId(incoming().lastFollowUid) &&
-            incoming().lastFollowUid != uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['followingCount', 'lastFollowUid', 'updatedAt']) &&
-            ('followingCount' in existing() && existing().followingCount >= 1 && incoming().followingCount == existing().followingCount - 1) &&
-            exists(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid)) &&
-            !existsAfter(/databases/$(database)/documents/profiles/$(uid)/following/$(incoming().lastFollowUid))
-          ) ||
-          // Action 11: Atomic +1 followersCount on target profile when follower creates follow doc
-          (
-            request.auth.uid != uid &&
-            'lastFollowUid' in incoming() &&
-            isValidId(incoming().lastFollowUid) &&
-            incoming().lastFollowUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'lastFollowUid', 'updatedAt']) &&
-            ((!('followersCount' in existing()) && incoming().followersCount == 1) || ('followersCount' in existing() && incoming().followersCount == existing().followersCount + 1)) &&
-            !exists(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid)) &&
-            existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid))
-          ) ||
-          // Action 12: Atomic -1 followersCount on target profile when follower deletes follow doc
-          (
-            request.auth.uid != uid &&
-            'lastFollowUid' in incoming() &&
-            isValidId(incoming().lastFollowUid) &&
-            incoming().lastFollowUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'lastFollowUid', 'updatedAt']) &&
-            ('followersCount' in existing() && existing().followersCount >= 1 && incoming().followersCount == existing().followersCount - 1) &&
-            exists(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid)) &&
-            !existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)/following/$(uid))
+            changed.hasOnly(['featured', 'featuredOrder', 'updatedAt']) &&
+            (!('featured' in inc) || inc.featured is bool) &&
+            (!('featuredOrder' in inc) || (inc.featuredOrder is int && inc.featuredOrder >= 0 && inc.featuredOrder <= 1000)) &&
+            isAdmin()
           )
         );
+      }
+
+      allow update: if isVerifiedSignedIn() &&
+        isValidId(uid) &&
+        incoming().uid == existing().uid &&
+        incoming().username == existing().username &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAllowedProfileUpdate(uid);
 
       allow delete: if false;
 
@@ -588,14 +607,12 @@ service cloud.firestore {
         allow list: if isSignedIn() && resource.data.followerUid == request.auth.uid && request.auth.uid == uid;
 
         allow create: if isOwner(uid) &&
-          isNotBanned() &&
           isValidId(uid) &&
           isValidId(targetUid) &&
           uid != targetUid &&
           isValidFollow(incoming(), uid, targetUid) &&
           incoming().createdAt == request.time &&
-          exists(/databases/$(database)/documents/profiles/$(uid)) &&
-          exists(/databases/$(database)/documents/profiles/$(targetUid)) &&
+          isNotBanned() &&
           !exists(/databases/$(database)/documents/profiles/$(targetUid)/blocked/$(uid)) &&
           getAfter(/databases/$(database)/documents/profiles/$(uid)).data.lastFollowUid == targetUid &&
           getAfter(/databases/$(database)/documents/profiles/$(targetUid)).data.lastFollowUid == uid;
@@ -603,9 +620,9 @@ service cloud.firestore {
         allow update: if false;
 
         allow delete: if isOwner(uid) &&
-          isNotBanned() &&
           isValidId(uid) &&
           isValidId(targetUid) &&
+          isNotBanned() &&
           getAfter(/databases/$(database)/documents/profiles/$(uid)).data.lastFollowUid == targetUid &&
           getAfter(/databases/$(database)/documents/profiles/$(targetUid)).data.lastFollowUid == uid;
       }

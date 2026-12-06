@@ -441,17 +441,25 @@ export async function toggleFollowProfileAtomic(params: {
   const targetRef = doc(db, 'profiles', target.uid);
 
   try {
-    const [followSnap, followerProfile, targetProfile] = await Promise.all([
+    const [followSnap, followerProfile, targetProfile, isBlocked] = await Promise.all([
       getDoc(followDocRef),
       fetchProfileByUid(follower.uid),
       fetchProfileByUid(target.uid),
+      checkIsBlockedByTarget(target.uid, follower.uid),
     ]);
 
     if (!followerProfile || !targetProfile) {
       throw new Error('Could not resolve profile.');
     }
+    if (followerProfile.banned) {
+      throw new Error('Your account is suspended from following users.');
+    }
 
     const serverFollowing = followSnap.exists();
+    if (!serverFollowing && isBlocked) {
+      throw new Error(`You cannot follow @${targetProfile.username}.`);
+    }
+
     const now = serverTimestamp();
 
     const nextFollowerFollowingCount = serverFollowing
@@ -491,11 +499,11 @@ export async function toggleFollowProfileAtomic(params: {
       batch.set(doc(db, 'notifications', notifId), {
         recipientUid: target.uid,
         actorUid: follower.uid,
-        actorUsername: follower.username,
+        actorUsername: followerProfile.username,
         type: 'new_follower',
         commandId: `follow_${follower.uid}`.slice(0, 128),
         commandText: 'Started following you',
-        message: `@${follower.username} started following you.`,
+        message: `@${followerProfile.username} started following you.`,
         read: false,
         createdAt: now,
       });
@@ -508,6 +516,14 @@ export async function toggleFollowProfileAtomic(params: {
       targetFollowersCount: nextTargetFollowersCount,
     };
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.startsWith('Could not resolve') ||
+        error.message.startsWith('Your account is suspended') ||
+        error.message.startsWith('You cannot follow'))
+    ) {
+      throw error;
+    }
     handleFirestoreError(
       error,
       OperationType.WRITE,
