@@ -71,6 +71,17 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]*$"
         },
+        "banned": {
+          "type": "boolean"
+        },
+        "banReason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "bannedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -221,6 +232,10 @@
           "type": "string",
           "maxLength": 500
         },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["none", "pending_review", "approved", "rejected"]
+        },
         "likesCount": {
           "type": "number"
         },
@@ -315,6 +330,8 @@
             "command_accepted",
             "command_declined",
             "proof_uploaded",
+            "proof_approved",
+            "proof_rejected",
             "level_up",
             "new_follower"
           ]
@@ -354,6 +371,153 @@
         "read",
         "createdAt"
       ]
+    },
+    "ProofReview": {
+      "title": "ProofReview",
+      "description": "Pending proof photo submission awaiting official @chando moderation before public release.",
+      "type": "object",
+      "properties": {
+        "commandId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]{3,20}$"
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "commanderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "commanderUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]{3,20}$"
+        },
+        "commandText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "proofImageUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_review", "approved", "rejected"]
+        },
+        "reviewNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "commandId",
+        "ownerUid",
+        "ownerUsername",
+        "ownerDisplayName",
+        "commanderUid",
+        "commanderUsername",
+        "commandText",
+        "proofImageUrl",
+        "status",
+        "submittedAt",
+        "updatedAt"
+      ]
+    },
+    "CommandLock": {
+      "title": "CommandLock",
+      "description": "Active dare cooldown lock preventing a commander from sending duplicate dares to the same user before completion or deadline expiry.",
+      "type": "object",
+      "properties": {
+        "commanderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeCommandId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["commanderUid", "ownerUid", "activeCommandId", "updatedAt"]
+    },
+    "BlockRecord": {
+      "title": "BlockRecord",
+      "description": "Directed user block record preventing a blocked user from viewing feed content or interacting with the blocker.",
+      "type": "object",
+      "properties": {
+        "blockerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "blockedUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "blockerUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]{3,20}$"
+        },
+        "blockedUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]{3,20}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["blockerUid", "blockedUid", "blockerUsername", "blockedUsername", "createdAt"]
     }
   },
   "firestore": {
@@ -365,6 +529,10 @@
       "schema": { "$ref": "#/entities/Follow" },
       "description": "Directed follow subcollection keyed by target profile UID."
     },
+    "/profiles/{uid}/blocked/{targetUid}": {
+      "schema": { "$ref": "#/entities/BlockRecord" },
+      "description": "Directed block subcollection keyed by blocked user UID."
+    },
     "/users_private/{uid}": {
       "schema": { "$ref": "#/entities/UserPrivate" },
       "description": "Owner-only private PII documents."
@@ -375,11 +543,19 @@
     },
     "/commands/{commandId}": {
       "schema": { "$ref": "#/entities/Command" },
-      "description": "Visitor-submitted commands and owner photo proofs."
+      "description": "Visitor-submitted commands and approved owner photo proofs."
     },
     "/commands/{commandId}/likes/{likerUid}": {
       "schema": { "$ref": "#/entities/CommandLike" },
       "description": "Atomic unique like records per user per completed command."
+    },
+    "/proof_reviews/{commandId}": {
+      "schema": { "$ref": "#/entities/ProofReview" },
+      "description": "Moderation queue for photo proofs before public release."
+    },
+    "/command_locks/{pairId}": {
+      "schema": { "$ref": "#/entities/CommandLock" },
+      "description": "Commander-to-owner active command cooldown lock records."
     },
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/Notification" },

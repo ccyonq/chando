@@ -11,6 +11,10 @@
 8. **Atomic Follow & Self-Follow Prevention**: Users cannot follow themselves (`followerUid != followingUid`), and creating/deleting `/profiles/{uid}/following/{targetUid}` must atomically synchronize `followingCount` and `followersCount`.
 9. **Boundary Tag Allowlist**: `profile.boundaryTags` is strictly bounded to max 3 items and only values from `['noface', 'nonudity', 'noviolence']`.
 10. **Official `@chando` Onboarding Dare**: Newly registered users may create at most one deterministic welcome command (`welcome_${uid}`) and notification (`ntf_welcome_${uid}`) addressed to themselves from the verified `@chando` account UID, restricted strictly to the static English/Thai onboarding dare allowlist.
+11. **Pre-Publish Proof Moderation**: Unapproved photo proofs reside strictly in `/proof_reviews/{commandId}` readable only by the proof owner and the verified official `@chando` admin. Only `isAdmin()` may transition a command to `completed` with a public `proofImageUrl` or deny it back to `rejected`.
+12. **Admin-Only Banning**: Only `isAdmin()` may update `banned`, `banReason`, and `bannedAt` on `/profiles/{uid}`. Banned users are denied all write operations across commands, proof reviews, likes, and follows.
+13. **Active Dare Cooldown Lock**: `/command_locks/{commanderUid}__{ownerUid}` enforces that a commander cannot create a new dare for the same target while an existing dare is `pending` or `in_progress` with `deadlineAt > request.time`.
+14. **User Blocking**: Creating `/profiles/{uid}/blocked/{targetUid}` prevents `targetUid` from sending commands, liking proofs, or following `uid`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must All Return `PERMISSION_DENIED`)
 1. **Self-Command Bypass**: User `alice` creates `/commands/cmd1` with `{ ownerUid: "alice", commanderUid: "alice", text: "Post to my own feed" }`.

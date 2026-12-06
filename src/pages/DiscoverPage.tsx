@@ -19,6 +19,7 @@ export function DiscoverPage() {
     currentProfile,
     likedCommandIds,
     followingIds,
+    blockedIds,
     followingFeedLoading,
     openAuthModal,
     refreshFollowingFeed,
@@ -31,12 +32,29 @@ export function DiscoverPage() {
   const [timelineTab, setTimelineTab] = useState<DiscoverFeedTab>('for_you');
   const [shareCommand, setShareCommand] = useState<ChandoCommand | null>(null);
 
+  const visibleProfiles = useMemo(
+    () => profiles.filter((p) => !p.banned && !blockedIds.has(p.uid)),
+    [profiles, blockedIds]
+  );
+
+  const bannedUids = useMemo(
+    () => new Set(profiles.filter((p) => p.banned).map((p) => p.uid)),
+    [profiles]
+  );
+
   const completedFeed = useMemo(
     () =>
       commands
-        .filter((c) => c.status === 'completed' && Boolean(c.proofImageUrl))
+        .filter(
+          (c) =>
+            c.status === 'completed' &&
+            Boolean(c.proofImageUrl) &&
+            !blockedIds.has(c.ownerUid) &&
+            !blockedIds.has(c.commanderUid) &&
+            !bannedUids.has(c.ownerUid)
+        )
         .sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt)),
-    [commands]
+    [commands, blockedIds, bannedUids]
   );
 
   const followingFeed = useMemo(
@@ -121,19 +139,19 @@ export function DiscoverPage() {
       </section>
 
       {/* Featured Profiles Strip */}
-      {profiles.length > 0 && (
+      {visibleProfiles.length > 0 && (
         <section className="px-4 py-4 border-b border-[#2F3336] space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
               {t.featuredDoers}
             </h2>
             <span className="text-xs text-[#71767B] font-mono tabular-nums">
-              {profiles.length} {t.activeCountSuffix}
+              {visibleProfiles.length} {t.activeCountSuffix}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {profiles.slice(0, 4).map((p) => {
+            {visibleProfiles.slice(0, 4).map((p) => {
               const rate = calculateAcceptanceRate(p.acceptedCount, p.declinedCount);
               return (
                 <Link

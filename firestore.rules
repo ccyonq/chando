@@ -24,6 +24,20 @@ service cloud.firestore {
       return isVerifiedSignedIn() && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return isVerifiedSignedIn() && (
+        request.auth.token.email == 'cc.yonq@gmail.com' ||
+        (exists(/databases/$(database)/documents/usernames/chando) &&
+         get(/databases/$(database)/documents/usernames/chando).data.uid == request.auth.uid)
+      );
+    }
+
+    function isNotBanned() {
+      return !exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) ||
+        !('banned' in get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.banned != true;
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -102,6 +116,9 @@ service cloud.firestore {
           'followingCount',
           'lastExpCommandId',
           'lastFollowUid',
+          'banned',
+          'banReason',
+          'bannedAt',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -130,6 +147,9 @@ service cloud.firestore {
         (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
         (!('lastExpCommandId' in data) || (data.lastExpCommandId is string && data.lastExpCommandId.size() <= 128 && data.lastExpCommandId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
         (!('lastFollowUid' in data) || (data.lastFollowUid is string && data.lastFollowUid.size() <= 128 && data.lastFollowUid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('banned' in data) || data.banned is bool) &&
+        (!('banReason' in data) || (data.banReason is string && data.banReason.size() <= 200)) &&
+        (!('bannedAt' in data) || data.bannedAt == null || data.bannedAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -143,6 +163,20 @@ service cloud.firestore {
         isValidId(data.followingUid) &&
         data.followingUid == followingUid &&
         data.followingUid != data.followerUid &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBlockRecord(data, blockerUid, blockedUid) {
+      return data.keys().hasAll(['blockerUid', 'blockedUid', 'blockerUsername', 'blockedUsername', 'createdAt']) &&
+        data.keys().hasOnly(['blockerUid', 'blockedUid', 'blockerUsername', 'blockedUsername', 'createdAt']) &&
+        isValidId(data.blockerUid) &&
+        data.blockerUid == blockerUid &&
+        data.blockerUid == request.auth.uid &&
+        isValidId(data.blockedUid) &&
+        data.blockedUid == blockedUid &&
+        data.blockedUid != data.blockerUid &&
+        isValidUsername(data.blockerUsername) &&
+        isValidUsername(data.blockedUsername) &&
         data.createdAt is timestamp;
     }
 
@@ -194,6 +228,7 @@ service cloud.firestore {
           'text',
           'status',
           'proofImageUrl',
+          'reviewStatus',
           'likesCount',
           'acceptedAt',
           'deadlineAt',
@@ -217,12 +252,70 @@ service cloud.firestore {
         data.text.size() <= 200 &&
         data.status in ['pending', 'in_progress', 'completed', 'declined'] &&
         isValidOptionalUrl(data.proofImageUrl) &&
+        (!('reviewStatus' in data) || data.reviewStatus in ['none', 'pending_review', 'approved', 'rejected']) &&
         data.likesCount is int &&
         data.likesCount >= 0 &&
         (!('acceptedAt' in data) || data.acceptedAt == null || data.acceptedAt is timestamp) &&
         (!('deadlineAt' in data) || data.deadlineAt == null || data.deadlineAt is timestamp) &&
         (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProofReview(data, commandId) {
+      return data.keys().hasAll([
+          'commandId',
+          'ownerUid',
+          'ownerUsername',
+          'ownerDisplayName',
+          'commanderUid',
+          'commanderUsername',
+          'commandText',
+          'proofImageUrl',
+          'status',
+          'submittedAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'commandId',
+          'ownerUid',
+          'ownerUsername',
+          'ownerDisplayName',
+          'commanderUid',
+          'commanderUsername',
+          'commandText',
+          'proofImageUrl',
+          'status',
+          'reviewNote',
+          'submittedAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.commandId) &&
+        data.commandId == commandId &&
+        isValidId(data.ownerUid) &&
+        isValidUsername(data.ownerUsername) &&
+        data.ownerDisplayName is string &&
+        data.ownerDisplayName.size() >= 1 &&
+        data.ownerDisplayName.size() <= 50 &&
+        isValidId(data.commanderUid) &&
+        isValidUsername(data.commanderUsername) &&
+        data.commandText is string &&
+        data.commandText.size() >= 1 &&
+        data.commandText.size() <= 200 &&
+        isValidRequiredUrl(data.proofImageUrl) &&
+        data.status in ['pending_review', 'approved', 'rejected'] &&
+        (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 200)) &&
+        data.submittedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCommandLock(data) {
+      return data.keys().hasAll(['commanderUid', 'ownerUid', 'activeCommandId', 'updatedAt']) &&
+        data.keys().hasOnly(['commanderUid', 'ownerUid', 'activeCommandId', 'updatedAt']) &&
+        isValidId(data.commanderUid) &&
+        isValidId(data.ownerUid) &&
+        data.commanderUid != data.ownerUid &&
+        isValidId(data.activeCommandId) &&
         data.updatedAt is timestamp;
     }
 
@@ -263,7 +356,16 @@ service cloud.firestore {
         isValidId(data.recipientUid) &&
         isValidId(data.actorUid) &&
         isValidUsername(data.actorUsername) &&
-        data.type in ['new_command', 'command_accepted', 'command_declined', 'proof_uploaded', 'level_up', 'new_follower'] &&
+        data.type in [
+          'new_command',
+          'command_accepted',
+          'command_declined',
+          'proof_uploaded',
+          'proof_approved',
+          'proof_rejected',
+          'level_up',
+          'new_follower'
+        ] &&
         isValidId(data.commandId) &&
         data.commandText is string &&
         data.commandText.size() >= 1 &&
@@ -276,7 +378,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 1. Public Profiles (Zero PII) + Atomic Anti-EXP & Follow Gates
+    // 1. Public Profiles (Zero PII) + Atomic Anti-EXP, Follow, Block & Ban Gates
     // =========================================================================
     match /profiles/{uid} {
       allow get: if isValidId(uid);
@@ -292,6 +394,7 @@ service cloud.firestore {
         incoming().declinedCount == 0 &&
         (!('followersCount' in incoming()) || incoming().followersCount == 0) &&
         (!('followingCount' in incoming()) || incoming().followingCount == 0) &&
+        (!('banned' in incoming()) || incoming().banned == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         existsAfter(/databases/$(database)/documents/usernames/$(incoming().username)) &&
@@ -304,9 +407,19 @@ service cloud.firestore {
         incoming().username == existing().username &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
+          // Action 0: Official admin bans or unbans a non-admin account
+          (
+            isAdmin() &&
+            uid != request.auth.uid &&
+            existing().username != 'chando' &&
+            'banned' in incoming() &&
+            incoming().banned is bool &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['banned', 'banReason', 'bannedAt', 'updatedAt'])
+          ) ||
           // Action 1: Owner updates profile identity / bio / Hall of Fame / allowed boundary tags
           (
             isOwner(uid) &&
+            isNotBanned() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName',
               'bio',
@@ -319,6 +432,7 @@ service cloud.firestore {
           // Action 2: Owner increments acceptedCount atomically when accepting a command
           (
             isOwner(uid) &&
+            isNotBanned() &&
             'lastExpCommandId' in incoming() &&
             isValidId(incoming().lastExpCommandId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['acceptedCount', 'lastExpCommandId', 'updatedAt']) &&
@@ -330,6 +444,7 @@ service cloud.firestore {
           // Action 3: Owner increments declinedCount atomically when declining a command
           (
             isOwner(uid) &&
+            isNotBanned() &&
             'lastExpCommandId' in incoming() &&
             isValidId(incoming().lastExpCommandId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['declinedCount', 'lastExpCommandId', 'updatedAt']) &&
@@ -338,9 +453,9 @@ service cloud.firestore {
             get(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'pending' &&
             getAfter(/databases/$(database)/documents/commands/$(incoming().lastExpCommandId)).data.status == 'declined'
           ) ||
-          // Action 4: Owner increments completedCount atomically when uploading proof
+          // Action 4: Admin increments completedCount atomically when approving a proof
           (
-            isOwner(uid) &&
+            isAdmin() &&
             'lastExpCommandId' in incoming() &&
             isValidId(incoming().lastExpCommandId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['completedCount', 'lastExpCommandId', 'updatedAt']) &&
@@ -351,6 +466,7 @@ service cloud.firestore {
           ) ||
           // Action 5: Atomic +10 Owner EXP on verified unique like (cannot self-like)
           (
+            isNotBanned() &&
             request.auth.uid != uid &&
             'lastExpCommandId' in incoming() &&
             isValidId(incoming().lastExpCommandId) &&
@@ -363,6 +479,7 @@ service cloud.firestore {
           ) ||
           // Action 6: Atomic -10 Owner EXP on verified unlike
           (
+            isNotBanned() &&
             request.auth.uid != uid &&
             'lastExpCommandId' in incoming() &&
             isValidId(incoming().lastExpCommandId) &&
@@ -375,6 +492,7 @@ service cloud.firestore {
           ) ||
           // Action 7: Atomic +5 Commander EXP on verified unique like
           (
+            isNotBanned() &&
             'lastExpCommandId' in incoming() &&
             isValidId(incoming().lastExpCommandId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['commanderExp', 'lastExpCommandId', 'updatedAt']) &&
@@ -387,6 +505,7 @@ service cloud.firestore {
           ) ||
           // Action 8: Atomic -5 Commander EXP on verified unlike
           (
+            isNotBanned() &&
             'lastExpCommandId' in incoming() &&
             isValidId(incoming().lastExpCommandId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['commanderExp', 'lastExpCommandId', 'updatedAt']) &&
@@ -400,6 +519,7 @@ service cloud.firestore {
           // Action 9: Atomic +1 followingCount when owner follows targetUid
           (
             isOwner(uid) &&
+            isNotBanned() &&
             'lastFollowUid' in incoming() &&
             isValidId(incoming().lastFollowUid) &&
             incoming().lastFollowUid != uid &&
@@ -411,6 +531,7 @@ service cloud.firestore {
           // Action 10: Atomic -1 followingCount when owner unfollows targetUid
           (
             isOwner(uid) &&
+            isNotBanned() &&
             'lastFollowUid' in incoming() &&
             isValidId(incoming().lastFollowUid) &&
             incoming().lastFollowUid != uid &&
@@ -421,6 +542,7 @@ service cloud.firestore {
           ) ||
           // Action 11: Atomic +1 followersCount on target profile when follower creates follow doc
           (
+            isNotBanned() &&
             request.auth.uid != uid &&
             'lastFollowUid' in incoming() &&
             isValidId(incoming().lastFollowUid) &&
@@ -432,6 +554,7 @@ service cloud.firestore {
           ) ||
           // Action 12: Atomic -1 followersCount on target profile when follower deletes follow doc
           (
+            isNotBanned() &&
             request.auth.uid != uid &&
             'lastFollowUid' in incoming() &&
             isValidId(incoming().lastFollowUid) &&
@@ -446,13 +569,14 @@ service cloud.firestore {
       allow delete: if false;
 
       // =======================================================================
-      // Following Subcollection (Master Gate + Atomic Counter Sync)
+      // Following Subcollection (Master Gate + Atomic Counter Sync + Block Guard)
       // =======================================================================
       match /following/{targetUid} {
         allow get: if isValidId(uid) && isValidId(targetUid) && isSignedIn() && (request.auth.uid == uid || request.auth.uid == targetUid);
         allow list: if isSignedIn() && resource.data.followerUid == request.auth.uid && request.auth.uid == uid;
 
         allow create: if isOwner(uid) &&
+          isNotBanned() &&
           isValidId(uid) &&
           isValidId(targetUid) &&
           uid != targetUid &&
@@ -460,16 +584,42 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           exists(/databases/$(database)/documents/profiles/$(uid)) &&
           exists(/databases/$(database)/documents/profiles/$(targetUid)) &&
+          !exists(/databases/$(database)/documents/profiles/$(targetUid)/blocked/$(uid)) &&
           getAfter(/databases/$(database)/documents/profiles/$(uid)).data.lastFollowUid == targetUid &&
           getAfter(/databases/$(database)/documents/profiles/$(targetUid)).data.lastFollowUid == uid;
 
         allow update: if false;
 
         allow delete: if isOwner(uid) &&
+          isNotBanned() &&
           isValidId(uid) &&
           isValidId(targetUid) &&
           getAfter(/databases/$(database)/documents/profiles/$(uid)).data.lastFollowUid == targetUid &&
           getAfter(/databases/$(database)/documents/profiles/$(targetUid)).data.lastFollowUid == uid;
+      }
+
+      // =======================================================================
+      // Blocked Users Subcollection
+      // =======================================================================
+      match /blocked/{targetUid} {
+        allow get: if isValidId(uid) && isValidId(targetUid) && isSignedIn() && (request.auth.uid == uid || request.auth.uid == targetUid);
+        allow list: if isSignedIn() && resource.data.blockerUid == request.auth.uid && request.auth.uid == uid;
+
+        allow create: if isOwner(uid) &&
+          isNotBanned() &&
+          isValidId(uid) &&
+          isValidId(targetUid) &&
+          uid != targetUid &&
+          isValidBlockRecord(incoming(), uid, targetUid) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/profiles/$(targetUid));
+
+        allow update: if false;
+
+        allow delete: if isOwner(uid) &&
+          isNotBanned() &&
+          isValidId(uid) &&
+          isValidId(targetUid);
       }
     }
 
@@ -506,7 +656,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 4. Commands (No Self-Posting, Proof-Only Replies, State-Machine Locked)
+    // 4. Commands (No Self-Posting, Proof-Only via Moderation Queue, Cooldown Lock)
     // =========================================================================
     match /commands/{commandId} {
       allow get: if isValidId(commandId) &&
@@ -519,10 +669,12 @@ service cloud.firestore {
       );
 
       allow create: if isVerifiedSignedIn() &&
+        isNotBanned() &&
         isValidId(commandId) &&
         isValidCommand(incoming()) &&
         incoming().status == 'pending' &&
         incoming().proofImageUrl == '' &&
+        (!('reviewStatus' in incoming()) || incoming().reviewStatus == 'none') &&
         incoming().likesCount == 0 &&
         !('acceptedAt' in incoming()) &&
         !('deadlineAt' in incoming()) &&
@@ -531,13 +683,17 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/profiles/$(incoming().ownerUid)) &&
         get(/databases/$(database)/documents/profiles/$(incoming().ownerUid)).data.username == incoming().ownerUsername &&
+        (!('banned' in get(/databases/$(database)/documents/profiles/$(incoming().ownerUid)).data) ||
+          get(/databases/$(database)/documents/profiles/$(incoming().ownerUid)).data.banned != true) &&
         (
           (
             incoming().commanderUid == request.auth.uid &&
             incoming().ownerUid != request.auth.uid &&
+            !exists(/databases/$(database)/documents/profiles/$(incoming().ownerUid)/blocked/$(request.auth.uid)) &&
             exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username == incoming().commanderUsername &&
-            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.commanderExp == incoming().commanderExpSnapshot
+            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.commanderExp == incoming().commanderExpSnapshot &&
+            getAfter(/databases/$(database)/documents/command_locks/$(request.auth.uid + '__' + incoming().ownerUid)).data.activeCommandId == commandId
           ) ||
           (
             commandId == 'welcome_' + request.auth.uid &&
@@ -574,6 +730,7 @@ service cloud.firestore {
           // Action 1: Owner clicks "Will Do" (pending -> in_progress, 48h timer)
           (
             isOwner(existing().ownerUid) &&
+            isNotBanned() &&
             existing().status == 'pending' &&
             incoming().status == 'in_progress' &&
             incoming().acceptedAt == request.time &&
@@ -584,21 +741,53 @@ service cloud.firestore {
           // Action 2: Owner clicks "Won't Do" (pending -> declined, terminal)
           (
             isOwner(existing().ownerUid) &&
+            isNotBanned() &&
             existing().status == 'pending' &&
             incoming().status == 'declined' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) ||
-          // Action 3: Owner uploads proof photo (in_progress -> completed, proof-only)
+          // Action 3A: Owner submits compressed proof photo to pre-publish moderation queue
           (
             isOwner(existing().ownerUid) &&
+            isNotBanned() &&
+            existing().status == 'in_progress' &&
+            incoming().status == 'in_progress' &&
+            incoming().proofImageUrl == '' &&
+            incoming().reviewStatus == 'pending_review' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/proof_reviews/$(commandId)) &&
+            getAfter(/databases/$(database)/documents/proof_reviews/$(commandId)).data.status == 'pending_review' &&
+            getAfter(/databases/$(database)/documents/proof_reviews/$(commandId)).data.ownerUid == existing().ownerUid
+          ) ||
+          // Action 3B: Official admin approves queued proof -> publicly completed
+          (
+            isAdmin() &&
             existing().status == 'in_progress' &&
             incoming().status == 'completed' &&
             isValidRequiredUrl(incoming().proofImageUrl) &&
+            incoming().reviewStatus == 'approved' &&
             incoming().completedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proofImageUrl', 'completedAt', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proofImageUrl', 'reviewStatus', 'completedAt', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/proof_reviews/$(commandId)) &&
+            get(/databases/$(database)/documents/proof_reviews/$(commandId)).data.status == 'pending_review' &&
+            getAfter(/databases/$(database)/documents/proof_reviews/$(commandId)).data.status == 'approved'
+          ) ||
+          // Action 3C: Official admin denies queued proof -> rejected so owner may re-upload
+          (
+            isAdmin() &&
+            existing().status == 'in_progress' &&
+            incoming().status == 'in_progress' &&
+            incoming().proofImageUrl == '' &&
+            incoming().reviewStatus == 'rejected' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/proof_reviews/$(commandId)) &&
+            get(/databases/$(database)/documents/proof_reviews/$(commandId)).data.status == 'pending_review' &&
+            getAfter(/databases/$(database)/documents/proof_reviews/$(commandId)).data.status == 'rejected'
           ) ||
           // Action 4: Verified visitor likes completed proof (atomic with /likes/{uid})
           (
+            isNotBanned() &&
+            !exists(/databases/$(database)/documents/profiles/$(existing().ownerUid)/blocked/$(request.auth.uid)) &&
             request.auth.uid != existing().ownerUid &&
             existing().status == 'completed' &&
             incoming().status == 'completed' &&
@@ -609,6 +798,7 @@ service cloud.firestore {
           ) ||
           // Action 5: Verified visitor unlikes completed proof (atomic with /likes/{uid})
           (
+            isNotBanned() &&
             request.auth.uid != existing().ownerUid &&
             existing().status == 'completed' &&
             incoming().status == 'completed' &&
@@ -621,6 +811,7 @@ service cloud.firestore {
 
       // Silent Trash: Owner silently deletes a pending command with zero trace
       allow delete: if isOwner(existing().ownerUid) &&
+        isNotBanned() &&
         isValidId(commandId) &&
         existing().status == 'pending';
 
@@ -632,18 +823,21 @@ service cloud.firestore {
         allow list: if isSignedIn() && resource.data.likerUid == request.auth.uid;
 
         allow create: if isOwner(likerUid) &&
+          isNotBanned() &&
           isValidId(commandId) &&
           isValidId(likerUid) &&
           isValidCommandLike(incoming(), commandId, likerUid) &&
           incoming().createdAt == request.time &&
           get(/databases/$(database)/documents/commands/$(commandId)).data.status == 'completed' &&
           get(/databases/$(database)/documents/commands/$(commandId)).data.ownerUid != likerUid &&
+          !exists(/databases/$(database)/documents/profiles/$(get(/databases/$(database)/documents/commands/$(commandId)).data.ownerUid)/blocked/$(likerUid)) &&
           getAfter(/databases/$(database)/documents/commands/$(commandId)).data.likesCount ==
             get(/databases/$(database)/documents/commands/$(commandId)).data.likesCount + 1;
 
         allow update: if false;
 
         allow delete: if isOwner(likerUid) &&
+          isNotBanned() &&
           isValidId(commandId) &&
           isValidId(likerUid) &&
           get(/databases/$(database)/documents/commands/$(commandId)).data.status == 'completed' &&
@@ -653,7 +847,106 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 5. In-App Notifications (Strict Recipient Isolation)
+    // 5. Proof Moderation Queue (Owner + Official Admin Only)
+    // =========================================================================
+    match /proof_reviews/{commandId} {
+      allow get: if isValidId(commandId) && isSignedIn() && (
+        isAdmin() ||
+        existing().ownerUid == request.auth.uid
+      );
+
+      allow list: if request.query.limit <= 60 && isSignedIn() && (
+        (isAdmin() && resource.data.status in ['pending_review', 'approved', 'rejected']) ||
+        resource.data.ownerUid == request.auth.uid
+      );
+
+      allow create: if isVerifiedSignedIn() &&
+        isNotBanned() &&
+        isValidId(commandId) &&
+        isValidProofReview(incoming(), commandId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending_review' &&
+        incoming().submittedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/commands/$(commandId)) &&
+        get(/databases/$(database)/documents/commands/$(commandId)).data.ownerUid == request.auth.uid &&
+        get(/databases/$(database)/documents/commands/$(commandId)).data.status == 'in_progress' &&
+        getAfter(/databases/$(database)/documents/commands/$(commandId)).data.reviewStatus == 'pending_review';
+
+      allow update: if isVerifiedSignedIn() &&
+        isValidId(commandId) &&
+        isValidProofReview(incoming(), commandId) &&
+        incoming().commandId == existing().commandId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ownerUsername == existing().ownerUsername &&
+        incoming().ownerDisplayName == existing().ownerDisplayName &&
+        incoming().commanderUid == existing().commanderUid &&
+        incoming().commanderUsername == existing().commanderUsername &&
+        incoming().commandText == existing().commandText &&
+        incoming().updatedAt == request.time && (
+          (
+            isOwner(existing().ownerUid) &&
+            isNotBanned() &&
+            existing().status == 'rejected' &&
+            incoming().status == 'pending_review' &&
+            incoming().submittedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['proofImageUrl', 'status', 'reviewNote', 'submittedAt', 'updatedAt']) &&
+            getAfter(/databases/$(database)/documents/commands/$(commandId)).data.reviewStatus == 'pending_review'
+          ) ||
+          (
+            isAdmin() &&
+            existing().status == 'pending_review' &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().submittedAt == existing().submittedAt &&
+            incoming().proofImageUrl == existing().proofImageUrl &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 6. Active Dare Cooldown Locks (1 Active Dare Per Commander->Owner Pair)
+    // =========================================================================
+    match /command_locks/{pairId} {
+      allow get: if isValidId(pairId) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isVerifiedSignedIn() &&
+        isNotBanned() &&
+        isValidId(pairId) &&
+        isValidCommandLock(incoming()) &&
+        incoming().commanderUid == request.auth.uid &&
+        pairId == request.auth.uid + '__' + incoming().ownerUid &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/commands/$(incoming().activeCommandId));
+
+      allow update: if isVerifiedSignedIn() &&
+        isNotBanned() &&
+        isValidId(pairId) &&
+        isValidCommandLock(incoming()) &&
+        incoming().commanderUid == request.auth.uid &&
+        incoming().commanderUid == existing().commanderUid &&
+        incoming().ownerUid == existing().ownerUid &&
+        pairId == request.auth.uid + '__' + incoming().ownerUid &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/commands/$(incoming().activeCommandId)) &&
+        (
+          !exists(/databases/$(database)/documents/commands/$(existing().activeCommandId)) ||
+          get(/databases/$(database)/documents/commands/$(existing().activeCommandId)).data.status in ['completed', 'declined'] ||
+          (
+            get(/databases/$(database)/documents/commands/$(existing().activeCommandId)).data.status == 'in_progress' &&
+            get(/databases/$(database)/documents/commands/$(existing().activeCommandId)).data.deadlineAt is timestamp &&
+            get(/databases/$(database)/documents/commands/$(existing().activeCommandId)).data.deadlineAt <= request.time
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 7. In-App Notifications (Strict Recipient Isolation)
     // =========================================================================
     match /notifications/{notificationId} {
       allow get: if isValidId(notificationId) &&
@@ -671,6 +964,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/profiles/$(incoming().recipientUid)) &&
         (
           incoming().actorUid == request.auth.uid ||
+          isAdmin() ||
           (
             notificationId == 'ntf_welcome_' + request.auth.uid &&
             incoming().recipientUid == request.auth.uid &&

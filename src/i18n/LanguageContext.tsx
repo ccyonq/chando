@@ -203,6 +203,64 @@ const translations = {
       '@chando sent your first dare! Tap Will Do and reply with photo proof.',
     signInToSendSaved: 'Register or sign in to send—your command stays ready here.',
     readyToSendAfterClaim: 'Profile ready! Press Send Command to submit your dare.',
+
+    // Dashboard & Moderation
+    navDashboard: 'Dashboard',
+    adminDashboardTitle: 'Moderation Dashboard',
+    adminDashboardSubtitle:
+      'Review proof photos before public release and manage community safety.',
+    adminAccessRestricted: 'Access Restricted',
+    adminAccessRestrictedDesc:
+      'This moderation dashboard is reserved exclusively for the official @chando account.',
+    adminTabProofs: 'Pending Proofs',
+    adminTabUsers: 'Accounts & Bans',
+    adminNoPendingProofs: 'All caught up. No proof submissions waiting for moderation.',
+    adminApprovePublish: 'Approve & Publish',
+    adminDenyGuideline: 'Deny (Guideline)',
+    adminDenyReasonPlaceholder: 'Optional guideline note (e.g., unclear or off-topic)...',
+    adminProofApprovedToast: 'Proof approved and published to the feed.',
+    adminProofDeniedToast: 'Proof denied. The creator has been notified.',
+    adminSearchUsersPlaceholder: 'Search accounts by @username or name…',
+    adminBanBtn: 'Ban Account',
+    adminUnbanBtn: 'Unban',
+    adminBannedBadge: 'Suspended',
+    adminBanReasonDefault: 'Violated CHANDO community guidelines.',
+    adminUserBannedToast: 'Account suspended: @',
+    adminUserUnbannedToast: 'Suspension lifted: @',
+    adminBanModalHint: 'Reason for suspension (optional):',
+    adminRefreshQueue: 'Refresh',
+
+    // Proof Moderation States
+    proofPendingModerationTitle: 'Submitted · Pending Moderation Review',
+    proofPendingModerationDesc:
+      'Your proof photo will be published to the commander and public feed once approved by @chando.',
+    proofRejectedBanner:
+      'Your previous proof did not pass our community guidelines. Please upload a valid photo proof.',
+    proofSubmittedToast:
+      'Proof submitted for moderation review. It will publish once approved.',
+    proofApprovedNotif: 'Your photo proof was approved and published!',
+    proofRejectedNotif:
+      'Your photo proof did not pass our community guidelines. Please upload a valid photo.',
+    commanderProofApprovedNotifSuffix: ' uploaded photo proof for your command!',
+
+    // Cooldown & Blocking & Bans
+    cooldownActivePrefix: 'You already have an active dare waiting on @',
+    cooldownActiveSuffix:
+      '. You can send another once it is completed, declined, or the 48-hour timer expires.',
+    blockUserPrefix: 'Block @',
+    unblockUserPrefix: 'Unblock @',
+    blockedToastPrefix: 'Blocked @',
+    unblockedToastPrefix: 'Unblocked @',
+    blockedByTitlePrefix: 'You have been blocked by @',
+    blockedByDesc:
+      'You cannot view their feed, Hall of Fame, or send commands to this account.',
+    youBlockedTitlePrefix: 'You blocked @',
+    youBlockedDesc: 'Feed content and interactions are hidden while this account is blocked.',
+    accountBannedBannerTitle: 'Account Suspended',
+    accountBannedBannerDesc:
+      'Your account has been suspended for violating CHANDO community guidelines. Posting, proof uploads, likes, and follows are disabled.',
+    profileSuspendedNotice:
+      'This account has been suspended for violating CHANDO community guidelines.',
   },
   th: {
     // Nav & Layout
@@ -390,6 +448,64 @@ const translations = {
       '@chando ส่งคำท้าแรกให้คุณแล้ว! กด "รับทำ" แล้วส่งรูปหลักฐานได้เลย',
     signInToSendSaved: 'สมัครสมาชิกหรือเข้าสู่ระบบเพื่อส่งคำสั่ง ข้อความของคุณยังอยู่ครบ',
     readyToSendAfterClaim: 'โปรไฟล์พร้อมแล้ว! กดปุ่มส่งคำสั่งเพื่อส่งคำท้าได้เลย',
+
+    // Dashboard & Moderation
+    navDashboard: 'แดชบอร์ด',
+    adminDashboardTitle: 'แดชบอร์ดตรวจสอบและดูแลระบบ',
+    adminDashboardSubtitle:
+      'ตรวจสอบรูปหลักฐานก่อนเผยแพร่สาธารณะและจัดการความปลอดภัยของบัญชีผู้ใช้',
+    adminAccessRestricted: 'จำกัดสิทธิ์การเข้าถึง',
+    adminAccessRestrictedDesc:
+      'แดชบอร์ดนี้สงวนไว้สำหรับบัญชีทางการ @chando เท่านั้น',
+    adminTabProofs: 'หลักฐานรอตรวจ',
+    adminTabUsers: 'บัญชีและการแบน',
+    adminNoPendingProofs: 'ตรวจสอบครบแล้ว ไม่มีรูปหลักฐานที่รอการอนุมัติในขณะนี้',
+    adminApprovePublish: 'อนุมัติและเผยแพร่',
+    adminDenyGuideline: 'ปฏิเสธ (ไม่ผ่านเกณฑ์)',
+    adminDenyReasonPlaceholder: 'ระบุเหตุผลเพิ่มเติม (ไม่บังคับ เช่น รูปไม่ชัดหรือไม่ตรงคำสั่ง)...',
+    adminProofApprovedToast: 'อนุมัติและเผยแพร่รูปหลักฐานเรียบร้อยแล้ว',
+    adminProofDeniedToast: 'ปฏิเสธรูปหลักฐานและส่งแจ้งเตือนให้ผู้สร้างแล้ว',
+    adminSearchUsersPlaceholder: 'ค้นหาบัญชีด้วย @username หรือชื่อ…',
+    adminBanBtn: 'ระงับบัญชี',
+    adminUnbanBtn: 'ปลดระงับ',
+    adminBannedBadge: 'ถูกระงับ',
+    adminBanReasonDefault: 'ละเมิดหลักเกณฑ์ชุมชนของ CHANDO',
+    adminUserBannedToast: 'ระงับบัญชีแล้ว: @',
+    adminUserUnbannedToast: 'ปลดระงับบัญชีแล้ว: @',
+    adminBanModalHint: 'เหตุผลในการระงับบัญชี (ไม่บังคับ):',
+    adminRefreshQueue: 'รีเฟรช',
+
+    // Proof Moderation States
+    proofPendingModerationTitle: 'ส่งแล้ว · รอการตรวจสอบจากผู้ดูแล',
+    proofPendingModerationDesc:
+      'รูปหลักฐานของคุณจะถูกเผยแพร่ไปยังผู้สั่งและฟีดสาธารณะทันทีหลังได้รับอนุมัติจาก @chando',
+    proofRejectedBanner:
+      'รูปหลักฐานก่อนหน้าของคุณไม่ผ่านหลักเกณฑ์ชุมชน กรุณาอัปโหลดรูปหลักฐานใหม่ที่เหมาะสม',
+    proofSubmittedToast:
+      'ส่งรูปหลักฐานรอตรวจสอบแล้ว ระบบจะเผยแพร่ทันทีเมื่อผ่านการอนุมัติ',
+    proofApprovedNotif: 'รูปหลักฐานของคุณผ่านการอนุมัติและเผยแพร่แล้ว!',
+    proofRejectedNotif:
+      'รูปหลักฐานของคุณไม่ผ่านหลักเกณฑ์ชุมชนของเรา กรุณาอัปโหลดรูปหลักฐานใหม่',
+    commanderProofApprovedNotifSuffix: ' อัปโหลดรูปหลักฐานสำหรับคำสั่งของคุณแล้ว!',
+
+    // Cooldown & Blocking & Bans
+    cooldownActivePrefix: 'คุณมีคำสั่งที่กำลังดำเนินการอยู่กับ @',
+    cooldownActiveSuffix:
+      ' อยู่แล้ว คุณจะส่งคำสั่งใหม่ได้เมื่อคำสั่งเดิมเสร็จสิ้น ปฏิเสธ หรือครบกำหนด 48 ชั่วโมง',
+    blockUserPrefix: 'บล็อก @',
+    unblockUserPrefix: 'ปลดบล็อก @',
+    blockedToastPrefix: 'บล็อก @',
+    unblockedToastPrefix: 'ปลดบล็อก @',
+    blockedByTitlePrefix: 'คุณถูกบล็อกโดย @',
+    blockedByDesc:
+      'คุณไม่สามารถดูรายการคำท้า หอเกียรติยศ หรือส่งคำสั่งถึงบัญชีนี้ได้',
+    youBlockedTitlePrefix: 'คุณได้บล็อก @',
+    youBlockedDesc: 'เนื้อหาและการโต้ตอบกับบัญชีนี้ถูกซ่อนอยู่ระหว่างการบล็อก',
+    accountBannedBannerTitle: 'บัญชีถูกระงับการใช้งาน',
+    accountBannedBannerDesc:
+      'บัญชีของคุณถูกระงับเนื่องจากละเมิดหลักเกณฑ์ชุมชนของ CHANDO จึงไม่สามารถส่งคำสั่ง อัปโหลดหลักฐาน กดไลก์ หรือติดตามได้',
+    profileSuspendedNotice:
+      'บัญชีนี้ถูกระงับการใช้งานเนื่องจากละเมิดหลักเกณฑ์ชุมชนของ CHANDO',
   },
 } as const;
 

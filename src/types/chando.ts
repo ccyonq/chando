@@ -1,14 +1,18 @@
 export type CommandStatus = 'pending' | 'in_progress' | 'completed' | 'declined';
 
-export type BoundaryTag = 'noface' | 'nonudity' | 'noviolence';
+export type ReviewStatus = 'none' | 'pending_review' | 'approved' | 'rejected';
 
 export type NotificationType =
   | 'new_command'
   | 'command_accepted'
   | 'command_declined'
   | 'proof_uploaded'
+  | 'proof_approved'
+  | 'proof_rejected'
   | 'level_up'
   | 'new_follower';
+
+export type BoundaryTag = 'noface' | 'nonudity' | 'noviolence';
 
 export interface ChandoProfile {
   uid: string;
@@ -25,6 +29,9 @@ export interface ChandoProfile {
   declinedCount: number;
   followersCount: number;
   followingCount: number;
+  banned?: boolean;
+  banReason?: string;
+  bannedAt?: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -41,11 +48,27 @@ export interface ChandoCommand {
   text: string;
   status: CommandStatus;
   proofImageUrl: string;
+  reviewStatus?: ReviewStatus;
   likesCount: number;
   acceptedAt: number | null;
   deadlineAt: number | null;
   completedAt: number | null;
   createdAt: number;
+  updatedAt: number;
+}
+
+export interface ProofReviewItem {
+  commandId: string;
+  ownerUid: string;
+  ownerUsername: string;
+  ownerDisplayName: string;
+  commanderUid: string;
+  commanderUsername: string;
+  commandText: string;
+  proofImageUrl: string;
+  status: 'pending_review' | 'approved' | 'rejected';
+  reviewNote: string;
+  submittedAt: number;
   updatedAt: number;
 }
 

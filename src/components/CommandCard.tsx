@@ -3,15 +3,17 @@ import { Link } from 'react-router-dom';
 import {
   Camera,
   Check,
+  Clock,
   Heart,
   ImagePlus,
   Loader2,
   Pin,
   Share2,
+  ShieldAlert,
   Trash2,
   X,
 } from 'lucide-react';
-import { ChandoCommand } from '../types/chando';
+import { ChandoCommand, ProofReviewItem } from '../types/chando';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatRelativeTime } from '../utils/gamification';
 import {
@@ -30,6 +32,7 @@ interface CommandCardProps {
   isLiked: boolean;
   isPinnedInHallOfFame?: boolean;
   showOwnerHeader?: boolean;
+  ownerProofReview?: ProofReviewItem;
   onAccept?: (command: ChandoCommand) => Promise<void>;
   onDecline?: (command: ChandoCommand) => Promise<void>;
   onSilentTrash?: (command: ChandoCommand) => Promise<void>;
@@ -45,6 +48,7 @@ export function CommandCard({
   isLiked,
   isPinnedInHallOfFame = false,
   showOwnerHeader = false,
+  ownerProofReview,
   onAccept,
   onDecline,
   onSilentTrash,
@@ -252,7 +256,7 @@ export function CommandCard({
               </div>
 
               {isOwner && (
-                <div>
+                <div className="space-y-2.5">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -261,21 +265,58 @@ export function CommandCard({
                     onChange={handleSelectProofFile}
                   />
 
-                  {!pendingProof ? (
-                    <button
-                      type="button"
-                      disabled={busyAction === 'compress'}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#D4FF2A] text-black font-semibold text-sm inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
-                    >
-                      {busyAction === 'compress' ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <ImagePlus className="w-4 h-4" />
+                  {command.reviewStatus === 'pending_review' ||
+                  ownerProofReview?.status === 'pending_review' ? (
+                    <div className="rounded-2xl border border-[#D4FF2A]/35 bg-[#0D0F12] p-3.5 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#D4FF2A]">
+                        <Clock className="w-4 h-4 shrink-0" />
+                        <span>{t.proofPendingModerationTitle}</span>
+                      </div>
+                      <p className="text-xs text-[#71767B] leading-relaxed">
+                        {t.proofPendingModerationDesc}
+                      </p>
+                      {ownerProofReview?.proofImageUrl && (
+                        <div className="rounded-xl overflow-hidden border border-[#2F3336] bg-black">
+                          <img
+                            src={ownerProofReview.proofImageUrl}
+                            alt="Submitted proof awaiting moderation"
+                            className="w-full max-h-[240px] object-cover block opacity-85"
+                          />
+                        </div>
                       )}
-                      {t.uploadProofPhoto}
-                    </button>
+                    </div>
                   ) : (
+                    <>
+                      {(command.reviewStatus === 'rejected' ||
+                        ownerProofReview?.status === 'rejected') && (
+                        <div className="rounded-xl border border-[#F4212E]/50 bg-[#2B0D10]/70 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#E7E9EA]">
+                          <ShieldAlert className="w-4 h-4 text-[#F4212E] shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="leading-relaxed">{t.proofRejectedBanner}</p>
+                            {ownerProofReview?.reviewNote && (
+                              <p className="text-[#F4212E] font-mono">
+                                {ownerProofReview.reviewNote}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {!pendingProof ? (
+                        <button
+                          type="button"
+                          disabled={busyAction === 'compress'}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#D4FF2A] text-black font-semibold text-sm inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-50 transition-opacity whitespace-nowrap"
+                        >
+                          {busyAction === 'compress' ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <ImagePlus className="w-4 h-4" />
+                          )}
+                          {t.uploadProofPhoto}
+                        </button>
+                      ) : (
                     <div className="rounded-2xl border border-[#2F3336] bg-[#0D0F12] p-3 space-y-3">
                       <div className="relative rounded-xl overflow-hidden border border-[#2F3336] bg-black">
                         <img
@@ -311,6 +352,8 @@ export function CommandCard({
                         </div>
                       </div>
                     </div>
+                  )}
+                    </>
                   )}
                 </div>
               )}

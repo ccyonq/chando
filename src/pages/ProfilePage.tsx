@@ -3,12 +3,16 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
+  Clock,
   Edit3,
   Link2,
   Loader2,
   Lock,
+  MoreHorizontal,
   Send,
   Shield,
+  ShieldAlert,
+  ShieldBan,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -41,12 +45,15 @@ export function ProfilePage() {
     currentProfile,
     likedCommandIds,
     followingIds,
+    blockedIds,
+    ownerProofReviews,
     openAuthModal,
     loadProfileByUsername,
     saveProfileEdits,
     pinProofToHallOfFame,
     unpinProofFromHallOfFame,
     toggleFollowProfile,
+    toggleBlockProfile,
     postCommand,
     acceptCommand,
     declineCommand,
@@ -60,6 +67,7 @@ export function ProfilePage() {
 
   const [loading, setLoading] = useState(true);
   const [fetchedProfile, setFetchedProfile] = useState<ChandoProfile | null>(null);
+  const [blockedByTarget, setBlockedByTarget] = useState(false);
   const [activeTab, setActiveTab] = useState<FeedTab>('completed');
   const userPickedTabRef = useRef(false);
   const draftStorageKey = `chando_draft_cmd_${normalizedTarget}`;
@@ -72,13 +80,30 @@ export function ProfilePage() {
   });
   const [submittingCommand, setSubmittingCommand] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [blockMenuOpen, setBlockMenuOpen] = useState(false);
+  const blockMenuRef = useRef<HTMLDivElement>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [shareCommand, setShareCommand] = useState<ChandoCommand | null>(null);
 
   useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (blockMenuRef.current && !blockMenuRef.current.contains(event.target as Node)) {
+        setBlockMenuOpen(false);
+      }
+    };
+    if (blockMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [blockMenuOpen]);
+
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setBlockedByTarget(false);
+    setBlockMenuOpen(false);
     setActiveTab('completed');
     userPickedTabRef.current = false;
     try {
@@ -88,15 +113,17 @@ export function ProfilePage() {
     }
 
     loadProfileByUsername(normalizedTarget)
-      .then(({ profile }) => {
+      .then(({ profile, isBlockedByTarget }) => {
         if (!cancelled) {
           setFetchedProfile(profile);
+          setBlockedByTarget(isBlockedByTarget);
           setLoading(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setFetchedProfile(null);
+          setBlockedByTarget(false);
           setLoading(false);
         }
       });
@@ -104,7 +131,7 @@ export function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [normalizedTarget, loadProfileByUsername]);
+  }, [normalizedTarget, loadProfileByUsername, draftStorageKey]);
 
   const profile = useMemo(() => {
     const liveMatch = profiles.find((p) => p.username === normalizedTarget);
@@ -144,6 +171,20 @@ export function ProfilePage() {
 
   const isOwner = Boolean(currentProfile && profile && currentProfile.uid === profile.uid);
   const isFollowing = Boolean(profile && followingIds.has(profile.uid));
+  const isBlockedByMe = Boolean(profile && !isOwner && blockedIds.has(profile.uid));
+
+  const activeCommandFromMe = useMemo(() => {
+    if (!currentProfile) return null;
+    const nowMs = Date.now();
+    return (
+      profileCommands.find(
+        (c) =>
+          c.commanderUid === currentProfile.uid &&
+          (c.status === 'pending' ||
+            (c.status === 'in_progress' && (!c.deadlineAt || c.deadlineAt > nowMs)))
+      ) ?? null
+    );
+  }, [profileCommands, currentProfile]);
 
   useEffect(() => {
     if (!loading && isOwner && !userPickedTabRef.current && completedCommands.length === 0) {
@@ -168,6 +209,17 @@ export function ProfilePage() {
       await toggleFollowProfile(profile);
     } finally {
       setFollowBusy(false);
+    }
+  };
+
+  const handleBlockToggle = async () => {
+    if (!profile || blockBusy || isOwner) return;
+    setBlockBusy(true);
+    setBlockMenuOpen(false);
+    try {
+      await toggleBlockProfile(profile);
+    } finally {
+      setBlockBusy(false);
     }
   };
 
@@ -288,7 +340,9 @@ export function ProfilePage() {
             <OfficialBadge username={profile.username} size="sm" />
           </h1>
           <p className="text-xs text-[#71767B] font-mono tabular-nums">
-            {profile.completedCount} {t.completedProofsCount}
+            {blockedByTarget
+              ? `@${profile.username}`
+              : `${profile.completedCount} ${t.completedProofsCount}`}
           </p>
         </div>
       </div>
@@ -309,36 +363,81 @@ export function ProfilePage() {
                 {t.editProfile}
               </button>
             ) : (
+              !blockedByTarget &&
+              !isBlockedByMe &&
+              !profile.banned && (
+                <button
+                  type="button"
+                  disabled={followBusy}
+                  onClick={handleFollowToggle}
+                  className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 ${
+                    isFollowing
+                      ? 'border border-[#2F3336] bg-[#0D0F12] text-[#E7E9EA] hover:border-[#F4212E] hover:text-[#F4212E]'
+                      : 'bg-[#E7E9EA] text-black hover:opacity-90'
+                  }`}
+                >
+                  {followBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : isFollowing ? (
+                    <UserCheck className="w-3.5 h-3.5" />
+                  ) : (
+                    <UserPlus className="w-3.5 h-3.5" />
+                  )}
+                  {isFollowing ? t.followingBtn : t.follow}
+                </button>
+              )
+            )}
+
+            {!blockedByTarget && (
               <button
                 type="button"
-                disabled={followBusy}
-                onClick={handleFollowToggle}
-                className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 ${
-                  isFollowing
-                    ? 'border border-[#2F3336] bg-[#0D0F12] text-[#E7E9EA] hover:border-[#F4212E] hover:text-[#F4212E]'
-                    : 'bg-[#E7E9EA] text-black hover:opacity-90'
-                }`}
+                onClick={handleCopyProfileLink}
+                aria-label={t.share}
+                className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#D4FF2A] text-black text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                {followBusy ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : isFollowing ? (
-                  <UserCheck className="w-3.5 h-3.5" />
-                ) : (
-                  <UserPlus className="w-3.5 h-3.5" />
-                )}
-                {isFollowing ? t.followingBtn : t.follow}
+                {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                {copiedLink ? t.copied : t.share}
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleCopyProfileLink}
-              aria-label={t.share}
-              className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#D4FF2A] text-black text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap"
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-              {copiedLink ? t.copied : t.share}
-            </button>
+            {currentProfile && !isOwner && (
+              <div className="relative" ref={blockMenuRef}>
+                <button
+                  type="button"
+                  aria-label="Account options"
+                  aria-expanded={blockMenuOpen}
+                  onClick={() => setBlockMenuOpen((prev) => !prev)}
+                  className="w-10 h-10 rounded-full border border-[#2F3336] bg-[#0D0F12] text-[#E7E9EA] hover:bg-[#16181C] flex items-center justify-center transition-colors"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
+                {blockMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-52 rounded-xl border border-[#2F3336] bg-[#0D0F12] shadow-xl py-1 z-30">
+                    <button
+                      type="button"
+                      disabled={blockBusy}
+                      onClick={handleBlockToggle}
+                      className={`w-full px-3.5 py-2.5 text-left text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50 ${
+                        isBlockedByMe
+                          ? 'text-[#E7E9EA] hover:bg-[#16181C]'
+                          : 'text-[#F4212E] hover:bg-[#F4212E]/10'
+                      }`}
+                    >
+                      {blockBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      ) : (
+                        <ShieldBan className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {isBlockedByMe
+                          ? `${t.unblockUserPrefix}${profile.username}`
+                          : `${t.blockUserPrefix}${profile.username}`}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -355,13 +454,22 @@ export function ProfilePage() {
           </div>
           <p className="text-sm text-[#71767B] font-mono">@{profile.username}</p>
 
-          {profile.bio && (
+          {profile.banned && (
+            <div className="pt-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#F4212E]/40 bg-[#F4212E]/10 text-xs font-semibold text-[#F4212E]">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                {t.adminBannedBadge}
+              </div>
+            </div>
+          )}
+
+          {!blockedByTarget && profile.bio && (
             <p className="pt-1 text-[15px] leading-relaxed text-[#E7E9EA] break-words">
               {profile.bio}
             </p>
           )}
 
-          {profile.boundaryTags.length > 0 && (
+          {!blockedByTarget && profile.boundaryTags.length > 0 && (
             <div className="pt-1.5 flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1 text-[11px] text-[#71767B] mr-0.5">
                 <Shield className="w-3 h-3 text-[#D4FF2A]" />
@@ -380,238 +488,301 @@ export function ProfilePage() {
         </div>
 
         {/* 2. Stats & Visual EXP Progression Bar */}
-        <div className="pt-2 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-[#71767B]">
-            <span>
-              <strong className="text-[#E7E9EA] font-mono tabular-nums">
-                {profile.followingCount}
-              </strong>{' '}
-              {t.followingStat}
-            </span>
-            <span>
-              <strong className="text-[#E7E9EA] font-mono tabular-nums">
-                {profile.followersCount}
-              </strong>{' '}
-              {t.followersStat}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <strong className="text-[#E7E9EA] font-mono tabular-nums">
-                {profile.completedCount}
-              </strong>{' '}
-              {t.completedStat}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <strong className="text-[#E7E9EA] font-mono tabular-nums">
-                {acceptanceRate !== null ? `${acceptanceRate}%` : '—'}
-              </strong>{' '}
-              {t.acceptanceRateStat}
-            </span>
-          </div>
+        {!blockedByTarget && (
+          <div className="pt-2 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-[#71767B]">
+              <span>
+                <strong className="text-[#E7E9EA] font-mono tabular-nums">
+                  {profile.followingCount}
+                </strong>{' '}
+                {t.followingStat}
+              </span>
+              <span>
+                <strong className="text-[#E7E9EA] font-mono tabular-nums">
+                  {profile.followersCount}
+                </strong>{' '}
+                {t.followersStat}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-[#E7E9EA] font-mono tabular-nums">
+                  {profile.completedCount}
+                </strong>{' '}
+                {t.completedStat}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-[#E7E9EA] font-mono tabular-nums">
+                  {acceptanceRate !== null ? `${acceptanceRate}%` : '—'}
+                </strong>{' '}
+                {t.acceptanceRateStat}
+              </span>
+            </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-mono tabular-nums">
-              <span className="text-[#E7E9EA] font-semibold">
-                {t.levelPrefix} {levelInfo.level} · {levelInfo.rank.name}
-              </span>
-              <span className="text-[#71767B]">
-                {levelInfo.currentLevelExp}/{levelInfo.expRequiredForNext} EXP
-                {levelInfo.nextRank
-                  ? ` · ${t.nextRankPrefix}${levelInfo.nextRank.minLevel}`
-                  : ` · ${t.maxRank}`}
-              </span>
-            </div>
-            <div
-              className="h-2 w-full rounded-full bg-[#16181C] overflow-hidden border border-[#2F3336]"
-              role="progressbar"
-              aria-valuenow={levelInfo.progressPercent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label="Level EXP progress"
-            >
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums">
+                <span className="text-[#E7E9EA] font-semibold">
+                  {t.levelPrefix} {levelInfo.level} · {levelInfo.rank.name}
+                </span>
+                <span className="text-[#71767B]">
+                  {levelInfo.currentLevelExp}/{levelInfo.expRequiredForNext} EXP
+                  {levelInfo.nextRank
+                    ? ` · ${t.nextRankPrefix}${levelInfo.nextRank.minLevel}`
+                    : ` · ${t.maxRank}`}
+                </span>
+              </div>
               <div
-                className="h-full rounded-full bg-[#D4FF2A] transition-all duration-300"
-                style={{ width: `${Math.max(4, levelInfo.progressPercent)}%` }}
-              />
+                className="h-2 w-full rounded-full bg-[#16181C] overflow-hidden border border-[#2F3336]"
+                role="progressbar"
+                aria-valuenow={levelInfo.progressPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Level EXP progress"
+              >
+                <div
+                  className="h-full rounded-full bg-[#D4FF2A] transition-all duration-300"
+                  style={{ width: `${Math.max(4, levelInfo.progressPercent)}%` }}
+                />
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </section>
 
-      {/* 4. 3-Image Hall of Fame Grid (Pinned Completed Commands Only) */}
-      <HallOfFameGrid
-        pinnedUrls={profile.hallOfFame}
-        completedCommands={completedCommands}
-        isOwner={isOwner}
-        onUnpinProof={unpinProofFromHallOfFame}
-        onEmptySlotClick={() => {
-          setActiveTab('completed');
-          showToast(t.pinHelpToast);
-        }}
-      />
-
-      {/* Visitor Command Composer OR Owner Self-Post Prohibition Notice */}
-      <section className="px-4 py-4 border-b border-[#2F3336] bg-[#0D0F12]/50">
-        {isOwner ? (
-          <div className="flex items-start gap-3 text-xs text-[#71767B] leading-relaxed">
-            <Lock className="w-4 h-4 text-[#D4FF2A] shrink-0 mt-0.5" />
-            <p>
-              <strong className="text-[#E7E9EA]">{t.visitorCommandedTitle}</strong> {t.visitorCommandedBody}
+      {blockedByTarget ? (
+        <section className="px-6 py-16 text-center space-y-3 border-b border-[#2F3336]">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[#0D0F12] border border-[#2F3336] flex items-center justify-center text-[#71767B]">
+            <ShieldBan className="w-5 h-5" />
+          </div>
+          <h2 className="text-lg font-display font-bold text-[#E7E9EA]">
+            {t.blockedByTitlePrefix}
+            {profile.username}
+          </h2>
+          <p className="text-sm text-[#71767B] max-w-sm mx-auto leading-relaxed">
+            {t.blockedByDesc}
+          </p>
+        </section>
+      ) : isBlockedByMe ? (
+        <section className="px-6 py-16 text-center space-y-4 border-b border-[#2F3336]">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[#0D0F12] border border-[#2F3336] flex items-center justify-center text-[#71767B]">
+            <ShieldBan className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-display font-bold text-[#E7E9EA]">
+              {t.youBlockedTitlePrefix}
+              {profile.username}
+            </h2>
+            <p className="text-sm text-[#71767B] max-w-sm mx-auto leading-relaxed">
+              {t.youBlockedDesc}
             </p>
           </div>
-        ) : (
-          <form onSubmit={handleSubmitCommand} className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="visitor-command-input"
-                className="text-xs font-semibold text-[#E7E9EA]"
-              >
-                {t.commandTargetPrefix}{profile.username}
-              </label>
-              <span
-                className={`text-xs font-mono tabular-nums ${
-                  commandInput.length > 180 ? 'text-amber-400' : 'text-[#71767B]'
-                }`}
-              >
-                {commandInput.length}/200
-              </span>
-            </div>
+          <button
+            type="button"
+            disabled={blockBusy}
+            onClick={handleBlockToggle}
+            className="min-h-[40px] px-5 py-2 rounded-full border border-[#2F3336] bg-[#0D0F12] text-xs font-bold text-[#E7E9EA] hover:bg-[#16181C] transition-colors disabled:opacity-50"
+          >
+            {t.unblockUserPrefix}
+            {profile.username}
+          </button>
+        </section>
+      ) : (
+        <>
+          {/* 4. 3-Image Hall of Fame Grid (Pinned Completed Commands Only) */}
+          <HallOfFameGrid
+            pinnedUrls={profile.hallOfFame}
+            completedCommands={completedCommands}
+            isOwner={isOwner}
+            onUnpinProof={unpinProofFromHallOfFame}
+            onEmptySlotClick={() => {
+              setActiveTab('completed');
+              showToast(t.pinHelpToast);
+            }}
+          />
 
-            {profile.boundaryTags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#71767B]">
-                <span>{t.boundariesLabel}:</span>
-                {profile.boundaryTags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="px-1.5 py-0.5 rounded bg-black border border-[#2F3336] font-mono text-[#E7E9EA]"
+          {/* Visitor Command Composer OR Owner Self-Post Prohibition Notice */}
+          <section className="px-4 py-4 border-b border-[#2F3336] bg-[#0D0F12]/50">
+            {profile.banned ? (
+              <div className="flex items-start gap-3 text-xs text-[#F4212E] leading-relaxed">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <p>{t.profileSuspendedNotice}</p>
+              </div>
+            ) : isOwner ? (
+              <div className="flex items-start gap-3 text-xs text-[#71767B] leading-relaxed">
+                <Lock className="w-4 h-4 text-[#D4FF2A] shrink-0 mt-0.5" />
+                <p>
+                  <strong className="text-[#E7E9EA]">{t.visitorCommandedTitle}</strong>{' '}
+                  {t.visitorCommandedBody}
+                </p>
+              </div>
+            ) : currentProfile?.banned ? (
+              <div className="flex items-start gap-3 text-xs text-[#F4212E] leading-relaxed">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                <p>{t.accountBannedBannerDesc}</p>
+              </div>
+            ) : activeCommandFromMe ? (
+              <div className="flex items-start gap-3 text-xs text-[#71767B] leading-relaxed">
+                <Clock className="w-4 h-4 text-[#D4FF2A] shrink-0 mt-0.5" />
+                <p>
+                  {t.cooldownActivePrefix}
+                  <span className="text-[#E7E9EA] font-mono">@{profile.username}</span>
+                  {t.cooldownActiveSuffix}
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitCommand} className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="visitor-command-input"
+                    className="text-xs font-semibold text-[#E7E9EA]"
                   >
-                    {getTagLabel(tag)}
+                    {t.commandTargetPrefix}
+                    {profile.username}
+                  </label>
+                  <span
+                    className={`text-xs font-mono tabular-nums ${
+                      commandInput.length > 180 ? 'text-amber-400' : 'text-[#71767B]'
+                    }`}
+                  >
+                    {commandInput.length}/200
                   </span>
-                ))}
-              </div>
-            )}
+                </div>
 
-            <textarea
-              id="visitor-command-input"
-              rows={2}
-              maxLength={200}
-              value={commandInput}
-              onChange={(e) => handleCommandInputChange(e.target.value)}
-              placeholder={`${t.commandPlaceholderPrefix}${profile.username}${t.commandPlaceholderSuffix}`}
-              className="w-full rounded-2xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none resize-none"
-            />
-
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#71767B]">
-                {currentProfile
-                  ? `${t.postingAsPrefix}${currentProfile.username}${t.postingAsSuffix}`
-                  : t.signInToPost}
-              </span>
-              <button
-                type="submit"
-                disabled={submittingCommand || !commandInput.trim()}
-                className="min-h-[40px] px-4 py-2 rounded-full bg-[#D4FF2A] text-black font-bold text-xs inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 transition-opacity whitespace-nowrap shrink-0"
-              >
-                {submittingCommand ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Send className="w-3.5 h-3.5" />
+                {profile.boundaryTags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#71767B]">
+                    <span>{t.boundariesLabel}:</span>
+                    {profile.boundaryTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-1.5 py-0.5 rounded bg-black border border-[#2F3336] font-mono text-[#E7E9EA]"
+                      >
+                        {getTagLabel(tag)}
+                      </span>
+                    ))}
+                  </div>
                 )}
-                {t.sendCommand}
-              </button>
-            </div>
-          </form>
-        )}
-      </section>
 
-      {/* 5. Command Feed Tabs */}
-      <div
-        role="tablist"
-        aria-label="Command feed tabs"
-        className="flex overflow-x-auto no-scrollbar border-b border-[#2F3336] sticky top-[106px] lg:top-[57px] z-10 bg-black/95 backdrop-blur-md"
-      >
-        {(
-          [
-            { id: 'completed', label: t.tabCompleted, count: completedCommands.length },
-            { id: 'in_progress', label: t.tabInProgress, count: inProgressCommands.length },
-            { id: 'pending', label: t.tabPending, count: pendingCommands.length },
-            { id: 'commanded', label: t.tabCommanded, count: commandedByUser.length },
-          ] as const
-        ).map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                userPickedTabRef.current = true;
-                setActiveTab(tab.id);
-              }}
-              className={`relative flex-1 min-w-fit min-h-[48px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
-                active
-                  ? 'font-bold text-[#E7E9EA]'
-                  : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="text-xs font-mono tabular-nums text-[#71767B]">
-                {tab.count}
-              </span>
-              {active && (
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-[3px] rounded-full bg-[#D4FF2A]" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab Content */}
-      <div>
-        {activeTab === 'completed' && (
-          <>
-            {completedCommands.length === 0 ? (
-              <div className="px-6 py-14 text-center text-sm text-[#71767B]">
-                {t.emptyCompleted}
-              </div>
-            ) : (
-              completedCommands.map((cmd) => (
-                <CommandCard
-                  key={cmd.id}
-                  command={cmd}
-                  isOwner={isOwner}
-                  isLiked={likedCommandIds.has(cmd.id)}
-                  isPinnedInHallOfFame={profile.hallOfFame.includes(cmd.proofImageUrl)}
-                  onToggleLike={toggleLikeCommand}
-                  onPinToHallOfFame={pinProofToHallOfFame}
-                  onOpenShareCard={setShareCommand}
+                <textarea
+                  id="visitor-command-input"
+                  rows={2}
+                  maxLength={200}
+                  value={commandInput}
+                  onChange={(e) => handleCommandInputChange(e.target.value)}
+                  placeholder={`${t.commandPlaceholderPrefix}${profile.username}${t.commandPlaceholderSuffix}`}
+                  className="w-full rounded-2xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-base sm:text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none resize-none"
                 />
-              ))
-            )}
-          </>
-        )}
 
-        {activeTab === 'in_progress' && (
-          <>
-            {inProgressCommands.length === 0 ? (
-              <div className="px-6 py-14 text-center text-sm text-[#71767B]">
-                {t.emptyInProgress}
-              </div>
-            ) : (
-              inProgressCommands.map((cmd) => (
-                <CommandCard
-                  key={cmd.id}
-                  command={cmd}
-                  isOwner={isOwner}
-                  isLiked={false}
-                  onUploadProof={uploadCommandProof}
-                />
-              ))
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[11px] text-[#71767B]">
+                    {currentProfile
+                      ? `${t.postingAsPrefix}${currentProfile.username}${t.postingAsSuffix}`
+                      : t.signInToPost}
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={submittingCommand || !commandInput.trim()}
+                    className="min-h-[40px] px-4 py-2 rounded-full bg-[#D4FF2A] text-black font-bold text-xs inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 transition-opacity whitespace-nowrap shrink-0"
+                  >
+                    {submittingCommand ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    {t.sendCommand}
+                  </button>
+                </div>
+              </form>
             )}
-          </>
-        )}
+          </section>
+
+          {/* 5. Command Feed Tabs */}
+          <div
+            role="tablist"
+            aria-label="Command feed tabs"
+            className="flex overflow-x-auto no-scrollbar border-b border-[#2F3336] sticky top-[106px] lg:top-[57px] z-10 bg-black/95 backdrop-blur-md"
+          >
+            {(
+              [
+                { id: 'completed', label: t.tabCompleted, count: completedCommands.length },
+                { id: 'in_progress', label: t.tabInProgress, count: inProgressCommands.length },
+                { id: 'pending', label: t.tabPending, count: pendingCommands.length },
+                { id: 'commanded', label: t.tabCommanded, count: commandedByUser.length },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    userPickedTabRef.current = true;
+                    setActiveTab(tab.id);
+                  }}
+                  className={`relative flex-1 min-w-fit min-h-[48px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
+                    active
+                      ? 'font-bold text-[#E7E9EA]'
+                      : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="text-xs font-mono tabular-nums text-[#71767B]">
+                    {tab.count}
+                  </span>
+                  {active && (
+                    <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-[3px] rounded-full bg-[#D4FF2A]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Tab Content */}
+          <div>
+            {activeTab === 'completed' && (
+              <>
+                {completedCommands.length === 0 ? (
+                  <div className="px-6 py-14 text-center text-sm text-[#71767B]">
+                    {t.emptyCompleted}
+                  </div>
+                ) : (
+                  completedCommands.map((cmd) => (
+                    <CommandCard
+                      key={cmd.id}
+                      command={cmd}
+                      isOwner={isOwner}
+                      isLiked={likedCommandIds.has(cmd.id)}
+                      isPinnedInHallOfFame={profile.hallOfFame.includes(cmd.proofImageUrl)}
+                      onToggleLike={toggleLikeCommand}
+                      onPinToHallOfFame={pinProofToHallOfFame}
+                      onOpenShareCard={setShareCommand}
+                    />
+                  ))
+                )}
+              </>
+            )}
+
+            {activeTab === 'in_progress' && (
+              <>
+                {inProgressCommands.length === 0 ? (
+                  <div className="px-6 py-14 text-center text-sm text-[#71767B]">
+                    {t.emptyInProgress}
+                  </div>
+                ) : (
+                  inProgressCommands.map((cmd) => (
+                    <CommandCard
+                      key={cmd.id}
+                      command={cmd}
+                      isOwner={isOwner}
+                      isLiked={false}
+                      ownerProofReview={isOwner ? ownerProofReviews[cmd.id] : undefined}
+                      onUploadProof={uploadCommandProof}
+                    />
+                  ))
+                )}
+              </>
+            )}
 
         {activeTab === 'pending' && (
           <>
@@ -659,30 +830,32 @@ export function ProfilePage() {
           </>
         )}
 
-        {activeTab === 'commanded' && (
-          <>
-            {commandedByUser.length === 0 ? (
-              <div className="px-6 py-14 text-center text-sm text-[#71767B]">
-                {isOwner
-                  ? t.emptyCommandedOwner
-                  : `${t.emptyCommandedVisitorPrefix}${profile.username}${t.emptyCommandedVisitorSuffix}`}
-              </div>
-            ) : (
-              commandedByUser.map((cmd) => (
-                <CommandCard
-                  key={cmd.id}
-                  command={cmd}
-                  isOwner={false}
-                  isLiked={likedCommandIds.has(cmd.id)}
-                  showOwnerHeader
-                  onToggleLike={toggleLikeCommand}
-                  onOpenShareCard={setShareCommand}
-                />
-              ))
+            {activeTab === 'commanded' && (
+              <>
+                {commandedByUser.length === 0 ? (
+                  <div className="px-6 py-14 text-center text-sm text-[#71767B]">
+                    {isOwner
+                      ? t.emptyCommandedOwner
+                      : `${t.emptyCommandedVisitorPrefix}${profile.username}${t.emptyCommandedVisitorSuffix}`}
+                  </div>
+                ) : (
+                  commandedByUser.map((cmd) => (
+                    <CommandCard
+                      key={cmd.id}
+                      command={cmd}
+                      isOwner={false}
+                      isLiked={likedCommandIds.has(cmd.id)}
+                      showOwnerHeader
+                      onToggleLike={toggleLikeCommand}
+                      onOpenShareCard={setShareCommand}
+                    />
+                  ))
+                )}
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
       {editModalOpen && isOwner && (
         <EditProfileModal

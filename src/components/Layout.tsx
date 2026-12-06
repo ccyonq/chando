@@ -6,6 +6,8 @@ import {
   Globe,
   LogOut,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
 import { useChando } from '../context/ChandoContext';
@@ -18,6 +20,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const {
     currentProfile,
     profiles,
+    isAdmin,
+    pendingProofReviews,
     unreadNotificationsCount,
     openAuthModal,
     signOut,
@@ -32,6 +36,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const myProfilePath = currentProfile ? `/${currentProfile.username}` : '/';
   const isDiscoverActive = location.pathname === '/' || location.pathname === '/discover';
   const isNotificationsActive = location.pathname === '/notifications';
+  const isDashboardActive = location.pathname === '/dashboard';
   const isMyProfileActive =
     Boolean(currentProfile) && location.pathname === `/${currentProfile?.username}`;
 
@@ -155,6 +160,27 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   </span>
                 )}
               </Link>
+
+              {isAdmin && (
+                <Link
+                  to="/dashboard"
+                  className={`flex items-center justify-between px-3 py-3 rounded-full text-[15px] transition-colors whitespace-nowrap ${
+                    isDashboardActive
+                      ? 'font-bold text-[#E7E9EA] bg-[#16181C]'
+                      : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3.5">
+                    <ShieldCheck className="w-5 h-5 shrink-0 text-[#D4FF2A]" />
+                    <span>{t.navDashboard}</span>
+                  </span>
+                  {pendingProofReviews.length > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D4FF2A] text-black font-mono text-[11px] font-bold flex items-center justify-center tabular-nums">
+                      {pendingProofReviews.length}
+                    </span>
+                  )}
+                </Link>
+              )}
             </nav>
 
             {!currentProfile && (
@@ -204,6 +230,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {/* CENTER SINGLE-COLUMN FEED (Max-Width 600px, X.com Signature Rail) */}
         <main className="w-full max-w-[600px] min-h-screen sm:border-x border-[#2F3336] pb-20 lg:pb-10">
+          {currentProfile?.banned && (
+            <div className="px-4 py-3.5 bg-[#2B0D10] border-b border-[#F4212E]/50 flex items-start gap-3">
+              <ShieldAlert className="w-5 h-5 text-[#F4212E] shrink-0 mt-0.5" />
+              <div className="text-xs leading-relaxed">
+                <p className="font-bold text-[#E7E9EA]">{t.accountBannedBannerTitle}</p>
+                <p className="text-[#E7E9EA]/85 mt-0.5">{t.accountBannedBannerDesc}</p>
+                {currentProfile.banReason && (
+                  <p className="text-[#F4212E] mt-1 font-mono">{currentProfile.banReason}</p>
+                )}
+              </div>
+            </div>
+          )}
           {children}
         </main>
 
@@ -269,12 +307,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </aside>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation Bar (3 tabs: Discover, Profile, Alerts) */}
+      {/* Mobile Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-black/95 backdrop-blur-md border-t border-[#2F3336] pb-safe"
       >
-        <div className="grid grid-cols-3 h-[56px] max-w-[600px] mx-auto">
+        <div
+          className={`grid ${
+            isAdmin ? 'grid-cols-4' : 'grid-cols-3'
+          } h-[56px] max-w-[600px] mx-auto`}
+        >
           <Link
             to="/"
             className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] ${
@@ -312,6 +354,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </div>
             <span className="text-[10px] font-medium">{t.navAlerts}</span>
           </Link>
+
+          {isAdmin && (
+            <Link
+              to="/dashboard"
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] ${
+                isDashboardActive ? 'text-[#D4FF2A]' : 'text-[#71767B]'
+              }`}
+            >
+              <div className="relative">
+                <ShieldCheck className="w-5 h-5" />
+                {pendingProofReviews.length > 0 && (
+                  <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#D4FF2A] text-black font-mono text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {pendingProofReviews.length}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] font-medium">{t.navDashboard}</span>
+            </Link>
+          )}
         </div>
       </nav>
 

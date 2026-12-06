@@ -5,6 +5,8 @@ import {
   Check,
   CheckCheck,
   MessageSquarePlus,
+  ShieldAlert,
+  ShieldCheck,
   Trophy,
   UserPlus,
   X,
@@ -25,6 +27,10 @@ function NotificationIcon({ type }: { type: NotificationType }) {
       return <X className="w-4 h-4 text-[#F4212E]" />;
     case 'proof_uploaded':
       return <Camera className="w-4 h-4 text-[#D4FF2A]" />;
+    case 'proof_approved':
+      return <ShieldCheck className="w-4 h-4 text-[#00BA7C]" />;
+    case 'proof_rejected':
+      return <ShieldAlert className="w-4 h-4 text-[#F4212E]" />;
     case 'level_up':
       return <Trophy className="w-4 h-4 text-amber-400" />;
     case 'new_follower':
@@ -112,7 +118,11 @@ export function NotificationsPage() {
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm text-[#E7E9EA] font-medium leading-snug">
-                    {ntf.message}
+                    {ntf.type === 'proof_rejected'
+                      ? t.proofRejectedNotif
+                      : ntf.type === 'proof_approved'
+                      ? t.proofApprovedNotif
+                      : ntf.message}
                   </p>
                   <span className="text-xs text-[#71767B] font-mono tabular-nums shrink-0">
                     {formatRelativeTime(ntf.createdAt)}

@@ -11,15 +11,20 @@ import {
 import { auth, googleProvider, isFirebaseConfigured } from '../firebase/config';
 import {
   acceptCommandWillDo,
+  approveProofReview,
+  checkIsBlockedByTarget,
   checkUsernameAvailable,
   claimProfileAtomic,
-  completeCommandWithProof,
   createWelcomeCommandFromChando,
   declineCommandWontDo,
+  denyProofReview,
+  fetchBlockedIds,
   fetchCommandsByCommander,
   fetchDirectoryProfiles,
   fetchFollowingCompletedCommands,
   fetchFollowingIds,
+  fetchOwnerProofReviews,
+  fetchPendingProofReviews,
   fetchProfileByUid,
   fetchProfileByUsername,
   fetchProfileCommands,
@@ -27,14 +32,23 @@ import {
   fetchUserLikedCommandIds,
   fetchUserNotifications,
   markNotificationRead,
+  setProfileBanStatus,
   silentTrashCommand,
+  submitProofForReview,
   submitVisitorCommand,
+  toggleBlockProfileAtomic,
   toggleFollowProfileAtomic,
   toggleLikeCommandAtomic,
   updateOwnerProfile,
   uploadCompressedImageToStorage,
 } from '../firebase/service';
-import { BoundaryTag, ChandoCommand, ChandoNotification, ChandoProfile } from '../types/chando';
+import {
+  BoundaryTag,
+  ChandoCommand,
+  ChandoNotification,
+  ChandoProfile,
+  ProofReviewItem,
+} from '../types/chando';
 import {
   EXP_PER_LIKE_COMMANDER,
   EXP_PER_LIKE_OWNER,
@@ -62,6 +76,10 @@ interface ChandoContextValue {
   notifications: ChandoNotification[];
   likedCommandIds: Set<string>;
   followingIds: Set<string>;
+  blockedIds: Set<string>;
+  isAdmin: boolean;
+  pendingProofReviews: ProofReviewItem[];
+  ownerProofReviews: Record<string, ProofReviewItem>;
   followingFeedLoading: boolean;
   unreadNotificationsCount: number;
   authModalOpen: boolean;
@@ -89,9 +107,11 @@ interface ChandoContextValue {
   loadProfileByUsername: (username: string) => Promise<{
     profile: ChandoProfile | null;
     commands: ChandoCommand[];
+    isBlockedByTarget: boolean;
   }>;
 
   refreshFollowingFeed: () => Promise<void>;
+  refreshAdminData: () => Promise<void>;
 
   saveProfileEdits: (updates: {
     displayName: string;
@@ -106,11 +126,15 @@ interface ChandoContextValue {
   unpinProofFromHallOfFame: (proofImageUrl: string) => Promise<void>;
 
   toggleFollowProfile: (target: ChandoProfile) => Promise<void>;
+  toggleBlockProfile: (target: ChandoProfile) => Promise<void>;
   postCommand: (owner: ChandoProfile, text: string) => Promise<ChandoCommand>;
   acceptCommand: (command: ChandoCommand) => Promise<void>;
   declineCommand: (command: ChandoCommand) => Promise<void>;
   trashCommandSilently: (command: ChandoCommand) => Promise<void>;
   uploadCommandProof: (command: ChandoCommand, compressed: CompressedImageResult) => Promise<void>;
+  approvePendingProof: (review: ProofReviewItem) => Promise<void>;
+  denyPendingProof: (review: ProofReviewItem, reason: string) => Promise<void>;
+  banOrUnbanProfile: (target: ChandoProfile, banned: boolean, reason: string) => Promise<void>;
   toggleLikeCommand: (command: ChandoCommand) => Promise<void>;
   markNotificationAsRead: (id: string) => Promise<void>;
   markAllNotificationsAsRead: () => Promise<void>;
@@ -137,6 +161,9 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
   const [liveNotifications, setLiveNotifications] = useState<ChandoNotification[]>([]);
   const [liveLikedIds, setLiveLikedIds] = useState<Set<string>>(new Set());
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [pendingProofReviews, setPendingProofReviews] = useState<ProofReviewItem[]>([]);
+  const [ownerProofReviews, setOwnerProofReviews] = useState<Record<string, ProofReviewItem>>({});
   const [followingFeedLoading, setFollowingFeedLoading] = useState(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -194,21 +221,31 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
               const exists = prev.some((p) => p.uid === prof.uid);
               return exists ? prev.map((p) => (p.uid === prof.uid ? prof : p)) : [prof, ...prev];
             });
-            const [notifs, fIds] = await Promise.all([
+            const [notifs, fIds, bIds, ownerRevs] = await Promise.all([
               fetchUserNotifications(user.uid),
               fetchFollowingIds(user.uid),
+              fetchBlockedIds(user.uid).catch(() => []),
+              fetchOwnerProofReviews(user.uid).catch(() => []),
             ]);
             if (latestAuthUidRef.current !== user.uid) return;
             setLiveNotifications(notifs);
             setFollowingIds(new Set(fIds));
+            setBlockedIds(new Set(bIds));
+            const revMap: Record<string, ProofReviewItem> = {};
+            for (const rev of ownerRevs) revMap[rev.commandId] = rev;
+            setOwnerProofReviews(revMap);
           } else {
             setLiveNotifications([]);
             setFollowingIds(new Set());
+            setBlockedIds(new Set());
+            setOwnerProofReviews({});
           }
         } catch {
           if (latestAuthUidRef.current !== user.uid) return;
           setLiveProfile(null);
           setFollowingIds(new Set());
+          setBlockedIds(new Set());
+          setOwnerProofReviews({});
         }
       } else {
         setLiveProfile(null);
@@ -216,6 +253,9 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         setLiveNotifications([]);
         setLiveLikedIds(new Set());
         setFollowingIds(new Set());
+        setBlockedIds(new Set());
+        setPendingProofReviews([]);
+        setOwnerProofReviews({});
       }
       setAuthReady(true);
     });
@@ -246,6 +286,39 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
   }, [liveProfile, followingIds, refreshFollowingFeed]);
 
   const currentProfile = liveProfile;
+
+  const isAdmin = Boolean(
+    authReady &&
+      firebaseUser?.emailVerified &&
+      (currentProfile?.username === 'chando' || firebaseUser.email === 'cc.yonq@gmail.com')
+  );
+
+  const refreshAdminData = useCallback(async () => {
+    if (!isFirebaseConfigured || !isAdmin) return;
+    try {
+      const [reviews, allProfiles] = await Promise.all([
+        fetchPendingProofReviews(),
+        fetchDirectoryProfiles(50),
+      ]);
+      setPendingProofReviews(reviews);
+      setLiveProfiles((prev) => {
+        const map = new Map<string, ChandoProfile>();
+        for (const p of prev) map.set(p.uid, p);
+        for (const p of allProfiles) map.set(p.uid, p);
+        return Array.from(map.values());
+      });
+    } catch {
+      // Non-fatal
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      refreshAdminData();
+    } else {
+      setPendingProofReviews([]);
+    }
+  }, [isAdmin, refreshAdminData]);
 
   const profiles = useMemo(() => {
     const map = new Map<string, ChandoProfile>();
@@ -442,11 +515,24 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     async (rawUsername: string) => {
       const username = normalizeUsername(rawUsername);
       if (!isFirebaseConfigured) {
-        return { profile: null, commands: [] };
+        return { profile: null, commands: [], isBlockedByTarget: false };
       }
 
       const prof = await fetchProfileByUsername(username);
-      if (!prof) return { profile: null, commands: [] };
+      if (!prof) return { profile: null, commands: [], isBlockedByTarget: false };
+
+      setLiveProfiles((prev) => {
+        const exists = prev.some((p) => p.uid === prof.uid);
+        return exists ? prev.map((p) => (p.uid === prof.uid ? prof : p)) : [...prev, prof];
+      });
+
+      const isBlockedByTarget = firebaseUser
+        ? await checkIsBlockedByTarget(prof.uid, firebaseUser.uid)
+        : false;
+
+      if (isBlockedByTarget) {
+        return { profile: prof, commands: [], isBlockedByTarget: true };
+      }
 
       const [receivedCmds, sentCmds] = await Promise.all([
         fetchProfileCommands(prof.uid),
@@ -454,11 +540,6 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
       ]);
 
       const combined = mergeCommandLists(receivedCmds, sentCmds);
-
-      setLiveProfiles((prev) => {
-        const exists = prev.some((p) => p.uid === prof.uid);
-        return exists ? prev.map((p) => (p.uid === prof.uid ? prof : p)) : [...prev, prof];
-      });
       setLiveCommands((prev) => mergeCommandLists(prev, combined));
 
       if (firebaseUser) {
@@ -467,7 +548,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         setLiveLikedIds((prev) => new Set([...prev, ...likedSet]));
       }
 
-      return { profile: prof, commands: combined };
+      return { profile: prof, commands: combined, isBlockedByTarget: false };
     },
     [firebaseUser]
   );
@@ -644,6 +725,34 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     [currentProfile, showToast, t]
   );
 
+  const toggleBlockProfile = useCallback(
+    async (target: ChandoProfile) => {
+      if (!currentProfile) {
+        setAuthModalOpen(true);
+        return;
+      }
+      if (currentProfile.uid === target.uid) return;
+      try {
+        const result = await toggleBlockProfileAtomic({
+          blocker: currentProfile,
+          target,
+        });
+        setBlockedIds((prev) => {
+          const next = new Set(prev);
+          if (result.blocked) next.add(target.uid);
+          else next.delete(target.uid);
+          return next;
+        });
+        showToast(
+          `${result.blocked ? t.blockedToastPrefix : t.unblockedToastPrefix}${target.username}`,
+          result.blocked ? 'default' : 'success'
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not update block status.', 'error');
+      }
+    },
+    [currentProfile, showToast, t]
+  );
   const postCommand = useCallback(
     async (owner: ChandoProfile, text: string) => {
       if (!currentProfile) {
@@ -726,7 +835,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
         compressed
       );
 
-      await completeCommandWithProof({
+      const createdReview = await submitProofForReview({
         command,
         ownerProfile: currentProfile,
         proofImageUrl,
@@ -737,20 +846,139 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
           c.id === command.id
             ? {
                 ...c,
+                reviewStatus: 'pending_review',
+                updatedAt: Date.now(),
+              }
+            : c
+        )
+      );
+      setOwnerProofReviews((prev) => ({
+        ...prev,
+        [command.id]: createdReview,
+      }));
+      if (isAdmin) {
+        setPendingProofReviews((prev) => [
+          ...prev.filter((r) => r.commandId !== createdReview.commandId),
+          createdReview,
+        ]);
+      }
+      showToast(t.proofSubmittedToast, 'success');
+    },
+    [currentProfile, isAdmin, showToast, t.proofSubmittedToast]
+  );
+
+  const approvePendingProof = useCallback(
+    async (review: ProofReviewItem) => {
+      if (!isAdmin || !firebaseUser) return;
+      await approveProofReview({
+        review,
+        adminUid: firebaseUser.uid,
+        ownerNotifMessage: t.proofApprovedNotif,
+        commanderNotifMessage: `@${review.ownerUsername}${t.commanderProofApprovedNotifSuffix}`,
+      });
+      setPendingProofReviews((prev) => prev.filter((r) => r.commandId !== review.commandId));
+      setOwnerProofReviews((prev) => {
+        if (!prev[review.commandId]) return prev;
+        return {
+          ...prev,
+          [review.commandId]: { ...prev[review.commandId], status: 'approved' },
+        };
+      });
+      setLiveCommands((prev) =>
+        prev.map((c) =>
+          c.id === review.commandId
+            ? {
+                ...c,
                 status: 'completed',
-                proofImageUrl,
+                proofImageUrl: review.proofImageUrl,
+                reviewStatus: 'approved',
                 completedAt: Date.now(),
                 updatedAt: Date.now(),
               }
             : c
         )
       );
-      const updatedOwner = { ...currentProfile, completedCount: currentProfile.completedCount + 1 };
-      setLiveProfile(updatedOwner);
-      setLiveProfiles((prev) => prev.map((p) => (p.uid === updatedOwner.uid ? updatedOwner : p)));
-      showToast('Photo proof published! Moved to Completed.', 'success');
+      setLiveProfiles((prev) =>
+        prev.map((p) =>
+          p.uid === review.ownerUid ? { ...p, completedCount: p.completedCount + 1 } : p
+        )
+      );
+      setLiveProfile((prev) =>
+        prev && prev.uid === review.ownerUid
+          ? { ...prev, completedCount: prev.completedCount + 1 }
+          : prev
+      );
+      showToast(t.adminProofApprovedToast, 'success');
     },
-    [currentProfile, showToast]
+    [
+      isAdmin,
+      firebaseUser,
+      showToast,
+      t.adminProofApprovedToast,
+      t.commanderProofApprovedNotifSuffix,
+      t.proofApprovedNotif,
+    ]
+  );
+
+  const denyPendingProof = useCallback(
+    async (review: ProofReviewItem, reason: string) => {
+      if (!isAdmin || !firebaseUser) return;
+      await denyProofReview({
+        review,
+        adminUid: firebaseUser.uid,
+        reason,
+        rejectedNotifMessage: t.proofRejectedNotif,
+      });
+      setPendingProofReviews((prev) => prev.filter((r) => r.commandId !== review.commandId));
+      setOwnerProofReviews((prev) => {
+        if (!prev[review.commandId]) return prev;
+        return {
+          ...prev,
+          [review.commandId]: {
+            ...prev[review.commandId],
+            status: 'rejected',
+            reviewNote: reason.trim(),
+          },
+        };
+      });
+      setLiveCommands((prev) =>
+        prev.map((c) =>
+          c.id === review.commandId
+            ? { ...c, reviewStatus: 'rejected', updatedAt: Date.now() }
+            : c
+        )
+      );
+      showToast(t.adminProofDeniedToast);
+    },
+    [isAdmin, firebaseUser, showToast, t.adminProofDeniedToast, t.proofRejectedNotif]
+  );
+
+  const banOrUnbanProfile = useCallback(
+    async (target: ChandoProfile, banned: boolean, reason: string) => {
+      if (!isAdmin) return;
+      await setProfileBanStatus({
+        targetUid: target.uid,
+        banned,
+        reason,
+      });
+      setLiveProfiles((prev) =>
+        prev.map((p) =>
+          p.uid === target.uid
+            ? {
+                ...p,
+                banned,
+                banReason: banned ? reason.trim() : '',
+                bannedAt: banned ? Date.now() : null,
+              }
+            : p
+        )
+      );
+      showToast(
+        `${banned ? t.adminUserBannedToast : t.adminUserUnbannedToast}${target.username}`,
+        banned ? 'default' : 'success'
+      );
+    },
+    [isAdmin, showToast, t.adminUserBannedToast, t.adminUserUnbannedToast]
   );
 
   const toggleLikeCommand = useCallback(
@@ -861,6 +1089,10 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     notifications,
     likedCommandIds,
     followingIds,
+    blockedIds,
+    isAdmin,
+    pendingProofReviews,
+    ownerProofReviews,
     followingFeedLoading,
     unreadNotificationsCount,
     authModalOpen,
@@ -881,15 +1113,20 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     claimUsername,
     loadProfileByUsername,
     refreshFollowingFeed,
+    refreshAdminData,
     saveProfileEdits,
     pinProofToHallOfFame,
     unpinProofFromHallOfFame,
     toggleFollowProfile,
+    toggleBlockProfile,
     postCommand,
     acceptCommand,
     declineCommand,
     trashCommandSilently,
     uploadCommandProof,
+    approvePendingProof,
+    denyPendingProof,
+    banOrUnbanProfile,
     toggleLikeCommand,
     markNotificationAsRead,
     markAllNotificationsAsRead,

@@ -21,6 +21,7 @@ import {
   ChandoCommand,
   ChandoNotification,
   ChandoProfile,
+  ProofReviewItem,
 } from '../types/chando';
 import {
   calculateLevelProgress,
@@ -62,6 +63,9 @@ function mapProfile(data: Record<string, unknown>, id: string): ChandoProfile {
     declinedCount: typeof data.declinedCount === 'number' ? data.declinedCount : 0,
     followersCount: typeof data.followersCount === 'number' ? data.followersCount : 0,
     followingCount: typeof data.followingCount === 'number' ? data.followingCount : 0,
+    banned: Boolean(data.banned),
+    banReason: typeof data.banReason === 'string' ? data.banReason : '',
+    bannedAt: data.bannedAt ? toMillis(data.bannedAt) : null,
     createdAt: toMillis(data.createdAt),
     updatedAt: toMillis(data.updatedAt),
   };
@@ -80,11 +84,29 @@ function mapCommand(data: Record<string, unknown>, id: string): ChandoCommand {
     text: String(data.text ?? ''),
     status: (data.status as ChandoCommand['status']) ?? 'pending',
     proofImageUrl: String(data.proofImageUrl ?? ''),
+    reviewStatus: (data.reviewStatus as ChandoCommand['reviewStatus']) ?? 'none',
     likesCount: typeof data.likesCount === 'number' ? data.likesCount : 0,
     acceptedAt: data.acceptedAt ? toMillis(data.acceptedAt) : null,
     deadlineAt: data.deadlineAt ? toMillis(data.deadlineAt) : null,
     completedAt: data.completedAt ? toMillis(data.completedAt) : null,
     createdAt: toMillis(data.createdAt),
+    updatedAt: toMillis(data.updatedAt),
+  };
+}
+
+function mapProofReview(data: Record<string, unknown>, id: string): ProofReviewItem {
+  return {
+    commandId: typeof data.commandId === 'string' ? data.commandId : id,
+    ownerUid: String(data.ownerUid ?? ''),
+    ownerUsername: String(data.ownerUsername ?? ''),
+    ownerDisplayName: String(data.ownerDisplayName ?? ''),
+    commanderUid: String(data.commanderUid ?? ''),
+    commanderUsername: String(data.commanderUsername ?? ''),
+    commandText: String(data.commandText ?? ''),
+    proofImageUrl: String(data.proofImageUrl ?? ''),
+    status: (data.status as ProofReviewItem['status']) ?? 'pending_review',
+    reviewNote: typeof data.reviewNote === 'string' ? data.reviewNote : '',
+    submittedAt: toMillis(data.submittedAt),
     updatedAt: toMillis(data.updatedAt),
   };
 }
@@ -471,9 +493,38 @@ export async function submitVisitorCommand(params: {
   if (params.owner.uid === params.commander.uid) {
     throw new Error('Profile owners cannot post commands to their own feed.');
   }
+  if (params.commander.banned) {
+    throw new Error('Your account is suspended from sending commands.');
+  }
+  if (params.owner.banned) {
+    throw new Error('This account has been suspended.');
+  }
 
   const trimmed = params.text.trim().slice(0, 200);
   if (!trimmed) throw new Error('Command cannot be empty.');
+
+  const pairId = `${params.commander.uid}__${params.owner.uid}`;
+  const [blockedSnap, existingCommands] = await Promise.all([
+    getDoc(doc(db, 'profiles', params.owner.uid, 'blocked', params.commander.uid)),
+    fetchProfileCommands(params.owner.uid),
+  ]);
+
+  if (blockedSnap.exists()) {
+    throw new Error(`You have been blocked by @${params.owner.username}.`);
+  }
+
+  const nowMs = Date.now();
+  const activeExisting = existingCommands.find(
+    (cmd) =>
+      cmd.commanderUid === params.commander.uid &&
+      (cmd.status === 'pending' ||
+        (cmd.status === 'in_progress' && (!cmd.deadlineAt || cmd.deadlineAt > nowMs)))
+  );
+  if (activeExisting) {
+    throw new Error(
+      `You already have an active dare waiting on @${params.owner.username} until it finishes or the 48-hour timer expires.`
+    );
+  }
 
   const commandId = generateId('cmd');
   const notifId = generateId('ntf');
@@ -492,8 +543,16 @@ export async function submitVisitorCommand(params: {
       text: trimmed,
       status: 'pending',
       proofImageUrl: '',
+      reviewStatus: 'none',
       likesCount: 0,
       createdAt: now,
+      updatedAt: now,
+    });
+
+    batch.set(doc(db, 'command_locks', pairId), {
+      commanderUid: params.commander.uid,
+      ownerUid: params.owner.uid,
+      activeCommandId: commandId,
       updatedAt: now,
     });
 
@@ -526,6 +585,7 @@ export async function submitVisitorCommand(params: {
     text: trimmed,
     status: 'pending',
     proofImageUrl: '',
+    reviewStatus: 'none',
     likesCount: 0,
     acceptedAt: null,
     deadlineAt: null,
@@ -724,45 +784,309 @@ export async function uploadCompressedImageToStorage(
   return await getDownloadURL(storageRef);
 }
 
-export async function completeCommandWithProof(params: {
+export async function submitProofForReview(params: {
   command: ChandoCommand;
   ownerProfile: ChandoProfile;
   proofImageUrl: string;
-}): Promise<void> {
+}): Promise<ProofReviewItem> {
   if (!db) throw new Error('Firestore is not configured.');
-  const notifId = generateId('ntf');
   const now = serverTimestamp();
+  const cleanUrl = params.proofImageUrl.slice(0, 500);
+  const reviewRef = doc(db, 'proof_reviews', params.command.id);
+  const cmdRef = doc(db, 'commands', params.command.id);
 
   try {
+    const existingReview = await getDoc(reviewRef);
     const batch = writeBatch(db);
-    batch.update(doc(db, 'commands', params.command.id), {
+
+    if (existingReview.exists()) {
+      batch.update(reviewRef, {
+        proofImageUrl: cleanUrl,
+        status: 'pending_review',
+        reviewNote: '',
+        submittedAt: now,
+        updatedAt: now,
+      });
+    } else {
+      batch.set(reviewRef, {
+        commandId: params.command.id,
+        ownerUid: params.ownerProfile.uid,
+        ownerUsername: params.ownerProfile.username,
+        ownerDisplayName: params.ownerProfile.displayName.slice(0, 50),
+        commanderUid: params.command.commanderUid,
+        commanderUsername: params.command.commanderUsername,
+        commandText: params.command.text.slice(0, 200),
+        proofImageUrl: cleanUrl,
+        status: 'pending_review',
+        reviewNote: '',
+        submittedAt: now,
+        updatedAt: now,
+      });
+    }
+
+    batch.update(cmdRef, {
+      reviewStatus: 'pending_review',
+      updatedAt: now,
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `proof_reviews/${params.command.id}`);
+  }
+
+  const ts = Date.now();
+  return {
+    commandId: params.command.id,
+    ownerUid: params.ownerProfile.uid,
+    ownerUsername: params.ownerProfile.username,
+    ownerDisplayName: params.ownerProfile.displayName,
+    commanderUid: params.command.commanderUid,
+    commanderUsername: params.command.commanderUsername,
+    commandText: params.command.text,
+    proofImageUrl: cleanUrl,
+    status: 'pending_review',
+    reviewNote: '',
+    submittedAt: ts,
+    updatedAt: ts,
+  };
+}
+
+export async function fetchPendingProofReviews(): Promise<ProofReviewItem[]> {
+  if (!db) return [];
+  const path = 'proof_reviews';
+  try {
+    const q = query(
+      collection(db, path),
+      where('status', '==', 'pending_review'),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapProofReview(d.data(), d.id))
+      .sort((a, b) => a.submittedAt - b.submittedAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchOwnerProofReviews(ownerUid: string): Promise<ProofReviewItem[]> {
+  if (!db || !ownerUid) return [];
+  const path = 'proof_reviews';
+  try {
+    const q = query(
+      collection(db, path),
+      where('ownerUid', '==', ownerUid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapProofReview(d.data(), d.id))
+      .sort((a, b) => b.submittedAt - a.submittedAt);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function approveProofReview(params: {
+  review: ProofReviewItem;
+  adminUid: string;
+  ownerNotifMessage: string;
+  commanderNotifMessage: string;
+}): Promise<void> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const { review, adminUid, ownerNotifMessage, commanderNotifMessage } = params;
+  const reviewRef = doc(db, 'proof_reviews', review.commandId);
+  const cmdRef = doc(db, 'commands', review.commandId);
+  const ownerRef = doc(db, 'profiles', review.ownerUid);
+
+  try {
+    const ownerProfile = await fetchProfileByUid(review.ownerUid);
+    if (!ownerProfile) throw new Error('Owner profile not found.');
+
+    const now = serverTimestamp();
+    const baseNotifId = generateId('ntf');
+    const batch = writeBatch(db);
+
+    batch.update(reviewRef, {
+      status: 'approved',
+      reviewNote: '',
+      updatedAt: now,
+    });
+
+    batch.update(cmdRef, {
       status: 'completed',
-      proofImageUrl: params.proofImageUrl.slice(0, 500),
+      proofImageUrl: review.proofImageUrl.slice(0, 500),
+      reviewStatus: 'approved',
       completedAt: now,
       updatedAt: now,
     });
 
-    batch.update(doc(db, 'profiles', params.ownerProfile.uid), {
-      completedCount: params.ownerProfile.completedCount + 1,
-      lastExpCommandId: params.command.id,
+    batch.update(ownerRef, {
+      completedCount: ownerProfile.completedCount + 1,
+      lastExpCommandId: review.commandId,
       updatedAt: now,
     });
 
-    batch.set(doc(db, 'notifications', notifId), {
-      recipientUid: params.command.commanderUid,
-      actorUid: params.ownerProfile.uid,
-      actorUsername: params.ownerProfile.username,
+    batch.set(doc(db, 'notifications', `${baseNotifId}_cmd`), {
+      recipientUid: review.commanderUid,
+      actorUid: review.ownerUid,
+      actorUsername: review.ownerUsername,
       type: 'proof_uploaded',
-      commandId: params.command.id,
-      commandText: params.command.text,
-      message: `@${params.ownerProfile.username} uploaded photo proof for your command!`,
+      commandId: review.commandId,
+      commandText: review.commandText,
+      message: commanderNotifMessage.slice(0, 200),
+      read: false,
+      createdAt: now,
+    });
+
+    batch.set(doc(db, 'notifications', `${baseNotifId}_own`), {
+      recipientUid: review.ownerUid,
+      actorUid: adminUid,
+      actorUsername: 'chando',
+      type: 'proof_approved',
+      commandId: review.commandId,
+      commandText: review.commandText,
+      message: ownerNotifMessage.slice(0, 200),
       read: false,
       createdAt: now,
     });
 
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `commands/${params.command.id}`);
+    handleFirestoreError(error, OperationType.UPDATE, `proof_reviews/${review.commandId}`);
+  }
+}
+
+export async function denyProofReview(params: {
+  review: ProofReviewItem;
+  adminUid: string;
+  reason: string;
+  rejectedNotifMessage: string;
+}): Promise<void> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const { review, adminUid, reason, rejectedNotifMessage } = params;
+  const cleanReason = reason.trim().slice(0, 200);
+  const reviewRef = doc(db, 'proof_reviews', review.commandId);
+  const cmdRef = doc(db, 'commands', review.commandId);
+  const notifId = generateId('ntf');
+  const now = serverTimestamp();
+
+  const fullMessage = cleanReason
+    ? `${rejectedNotifMessage} (${cleanReason})`.slice(0, 200)
+    : rejectedNotifMessage.slice(0, 200);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(reviewRef, {
+      status: 'rejected',
+      reviewNote: cleanReason,
+      updatedAt: now,
+    });
+
+    batch.update(cmdRef, {
+      reviewStatus: 'rejected',
+      updatedAt: now,
+    });
+
+    batch.set(doc(db, 'notifications', notifId), {
+      recipientUid: review.ownerUid,
+      actorUid: adminUid,
+      actorUsername: 'chando',
+      type: 'proof_rejected',
+      commandId: review.commandId,
+      commandText: review.commandText,
+      message: fullMessage,
+      read: false,
+      createdAt: now,
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `proof_reviews/${review.commandId}`);
+  }
+}
+
+export async function setProfileBanStatus(params: {
+  targetUid: string;
+  banned: boolean;
+  reason: string;
+}): Promise<void> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const path = `profiles/${params.targetUid}`;
+  try {
+    await updateDoc(doc(db, 'profiles', params.targetUid), {
+      banned: params.banned,
+      banReason: params.banned ? params.reason.trim().slice(0, 200) : '',
+      bannedAt: params.banned ? serverTimestamp() : null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchBlockedIds(uid: string): Promise<string[]> {
+  if (!db || !uid) return [];
+  const path = `profiles/${uid}/blocked`;
+  try {
+    const q = query(
+      collection(db, 'profiles', uid, 'blocked'),
+      where('blockerUid', '==', uid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => String(d.data().blockedUid ?? d.id))
+      .filter(Boolean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function checkIsBlockedByTarget(
+  targetUid: string,
+  visitorUid: string
+): Promise<boolean> {
+  if (!db || !targetUid || !visitorUid || targetUid === visitorUid) return false;
+  try {
+    const snap = await getDoc(doc(db, 'profiles', targetUid, 'blocked', visitorUid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function toggleBlockProfileAtomic(params: {
+  blocker: ChandoProfile;
+  target: ChandoProfile;
+}): Promise<{ blocked: boolean }> {
+  if (!db) throw new Error('Firestore is not configured.');
+  if (params.blocker.uid === params.target.uid) {
+    throw new Error('You cannot block yourself.');
+  }
+  const blockRef = doc(db, 'profiles', params.blocker.uid, 'blocked', params.target.uid);
+  try {
+    const snap = await getDoc(blockRef);
+    if (snap.exists()) {
+      await deleteDoc(blockRef);
+      return { blocked: false };
+    }
+    await writeBatch(db)
+      .set(blockRef, {
+        blockerUid: params.blocker.uid,
+        blockedUid: params.target.uid,
+        blockerUsername: params.blocker.username,
+        blockedUsername: params.target.username,
+        createdAt: serverTimestamp(),
+      })
+      .commit();
+    return { blocked: true };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `profiles/${params.blocker.uid}/blocked/${params.target.uid}`
+    );
   }
 }
 

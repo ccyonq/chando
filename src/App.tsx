@@ -12,6 +12,7 @@ import { AuthModal } from './components/AuthModal';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
                 <Route path="/" element={<DiscoverPage />} />
                 <Route path="/discover" element={<DiscoverPage />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
+                <Route path="/dashboard" element={<AdminDashboardPage />} />
                 <Route path="/:username" element={<ProfilePage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
