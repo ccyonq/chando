@@ -7,8 +7,8 @@ export interface CompressedImageResult {
   height: number;
 }
 
-const MAX_TARGET_BYTES = 290 * 1024; // Strictly under 300KB budget
-const DEFAULT_MAX_DIMENSION = 1200;
+const MAX_TARGET_BYTES = 580 * 1024; // Strictly under 600KB budget
+const DEFAULT_MAX_DIMENSION = 1600;
 
 function loadImageElement(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -57,25 +57,12 @@ function supportsWebP(): boolean {
   }
 }
 
-/**
- * Client-side HTML5 Canvas image optimizer.
- * Resizes and adaptively compresses any user-uploaded photo to WebP/JPEG strictly under 300KB
- * before uploading to Firebase Storage to preserve Spark/free-tier bandwidth.
- */
-export async function compressImageUnder300KB(
-  file: File,
-  maxDimension: number = DEFAULT_MAX_DIMENSION
+async function encodeCanvasUnderBudget(
+  draw: (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, width: number, height: number) => void,
+  initialWidth: number,
+  initialHeight: number
 ): Promise<CompressedImageResult> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Please choose a valid image file (JPEG, PNG, or WebP).');
-  }
-
-  const img = await loadImageElement(file);
   const mimeType: 'image/webp' | 'image/jpeg' = supportsWebP() ? 'image/webp' : 'image/jpeg';
-
-  let scale = Math.min(1, maxDimension / Math.max(img.naturalWidth, img.naturalHeight));
-  let width = Math.max(1, Math.round(img.naturalWidth * scale));
-  let height = Math.max(1, Math.round(img.naturalHeight * scale));
 
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -83,26 +70,27 @@ export async function compressImageUnder300KB(
     throw new Error('Canvas 2D context is unavailable.');
   }
 
-  let quality = 0.84;
+  let width = Math.max(1, Math.round(initialWidth));
+  let height = Math.max(1, Math.round(initialHeight));
+  let quality = 0.9;
   let blob: Blob | null = null;
 
   for (let attempt = 0; attempt < 8; attempt++) {
     canvas.width = width;
     canvas.height = height;
     ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
+    draw(canvas, ctx, width, height);
 
     blob = await canvasToBlob(canvas, mimeType, quality);
     if (blob.size <= MAX_TARGET_BYTES) {
       break;
     }
 
-    if (quality > 0.48) {
-      quality = Number((quality - 0.12).toFixed(2));
+    if (quality > 0.5) {
+      quality = Number((quality - 0.1).toFixed(2));
     } else {
-      scale *= 0.82;
-      width = Math.max(320, Math.round(img.naturalWidth * scale));
-      height = Math.max(320, Math.round(img.naturalHeight * scale));
+      width = Math.max(256, Math.round(width * 0.82));
+      height = Math.max(256, Math.round(height * 0.82));
     }
   }
 
@@ -120,6 +108,58 @@ export async function compressImageUnder300KB(
     width,
     height,
   };
+}
+
+/**
+ * Client-side HTML5 Canvas image optimizer.
+ * Resizes and adaptively compresses any user-uploaded photo to WebP/JPEG strictly under 600KB
+ * before uploading to Firebase Storage to balance crisp quality with free-tier capacity.
+ */
+export async function compressImage(
+  file: File,
+  maxDimension: number = DEFAULT_MAX_DIMENSION
+): Promise<CompressedImageResult> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (JPEG, PNG, or WebP).');
+  }
+
+  const img = await loadImageElement(file);
+  const scale = Math.min(1, maxDimension / Math.max(img.naturalWidth, img.naturalHeight));
+  const targetWidth = Math.max(1, Math.round(img.naturalWidth * scale));
+  const targetHeight = Math.max(1, Math.round(img.naturalHeight * scale));
+
+  return encodeCanvasUnderBudget(
+    (_canvas, ctx, width, height) => {
+      ctx.drawImage(img, 0, 0, width, height);
+    },
+    targetWidth,
+    targetHeight
+  );
+}
+
+/**
+ * Crops a user-selected source rectangle from an image into a square avatar (default 512x512)
+ * and compresses it strictly under 600KB.
+ */
+export async function cropAndCompressImage(
+  img: HTMLImageElement,
+  cropRect: { sx: number; sy: number; sWidth: number; sHeight: number },
+  outputSize: number = 512
+): Promise<CompressedImageResult> {
+  const safeSx = Math.max(0, Math.min(img.naturalWidth - 1, cropRect.sx));
+  const safeSy = Math.max(0, Math.min(img.naturalHeight - 1, cropRect.sy));
+  const safeSw = Math.max(1, Math.min(img.naturalWidth - safeSx, cropRect.sWidth));
+  const safeSh = Math.max(1, Math.min(img.naturalHeight - safeSy, cropRect.sHeight));
+
+  return encodeCanvasUnderBudget(
+    (_canvas, ctx, width, height) => {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, safeSx, safeSy, safeSw, safeSh, 0, 0, width, height);
+    },
+    outputSize,
+    outputSize
+  );
 }
 
 export function formatBytes(bytes: number): string {

@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
-import { Camera, Loader2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Crop, Loader2, X } from 'lucide-react';
 import { BoundaryTag, ChandoProfile } from '../types/chando';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ALLOWED_BOUNDARY_TAGS } from '../utils/gamification';
-import { compressImageUnder300KB, CompressedImageResult } from '../utils/imageCompressor';
+import { CompressedImageResult } from '../utils/imageCompressor';
 import { Avatar } from './Avatar';
+import { AvatarCropModal } from './AvatarCropModal';
 
 interface EditProfileModalProps {
   profile: ChandoProfile;
@@ -25,9 +26,20 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
   const [bio, setBio] = useState(profile.bio);
   const [boundaryTags, setBoundaryTags] = useState<BoundaryTag[]>(profile.boundaryTags ?? []);
   const [avatarFile, setAvatarFile] = useState<CompressedImageResult | null>(null);
+  const [rawAvatarFile, setRawAvatarFile] = useState<File | null>(null);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const urlToCleanup = avatarFile?.previewUrl;
+    return () => {
+      if (urlToCleanup && urlToCleanup.startsWith('blob:')) {
+        URL.revokeObjectURL(urlToCleanup);
+      }
+    };
+  }, [avatarFile]);
 
   const toggleBoundaryTag = (tag: BoundaryTag) => {
     setBoundaryTags((prev) =>
@@ -41,17 +53,16 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
     return t.tag_noviolence;
   };
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setError(null);
-    try {
-      const compressed = await compressImageUnder300KB(file, 512);
-      setAvatarFile(compressed);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not optimize avatar image.');
+    if (!file.type.startsWith('image/')) {
+      setError('Please choose a valid image file (JPEG, PNG, or WebP).');
+      return;
     }
+    setError(null);
+    setPendingCropFile(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -121,13 +132,23 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
                 onChange={handleAvatarChange}
               />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-[#E7E9EA] truncate">
                 @{profile.username}
               </p>
               <p className="text-xs text-[#71767B]">
                 {t.autoCompressedHint}
               </p>
+              {rawAvatarFile && (
+                <button
+                  type="button"
+                  onClick={() => setPendingCropFile(rawAvatarFile)}
+                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#D4FF2A] hover:underline"
+                >
+                  <Crop className="w-3 h-3" />
+                  {t.cropAvatarTitle}
+                </button>
+              )}
             </div>
           </div>
 
@@ -218,6 +239,18 @@ export function EditProfileModal({ profile, onClose, onSave }: EditProfileModalP
           </div>
         </form>
       </div>
+
+      {pendingCropFile && (
+        <AvatarCropModal
+          file={pendingCropFile}
+          onCancel={() => setPendingCropFile(null)}
+          onCropped={(result) => {
+            setAvatarFile(result);
+            setRawAvatarFile(pendingCropFile);
+            setPendingCropFile(null);
+          }}
+        />
+      )}
     </div>
   );
 }

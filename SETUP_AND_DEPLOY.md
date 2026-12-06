@@ -62,7 +62,7 @@ Key protections enforced server-side:
 *(Please review and audit `firestore.rules` for your specific production requirements before opening broadly to public traffic.)*
 
 ### B. Firebase Storage Rules (`storage.rules`)
-Copy `/storage.rules` into **Firebase Console → Storage → Rules** and click **Publish**. It restricts uploads to verified owners only, image MIME types (`jpeg`, `webp`, `png`), and strictly `<= 350KB` (matching our client-side HTML5 Canvas compressor targeting `< 300KB`).
+Copy `/storage.rules` into **Firebase Console → Storage → Rules** and click **Publish**. It restricts uploads to verified owners only, image MIME types (`jpeg`, `webp`, `png`), and strictly `<= 650KB` (matching our client-side HTML5 Canvas compressor targeting `< 600KB`).
 
 ---
 

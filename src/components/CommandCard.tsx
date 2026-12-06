@@ -17,7 +17,7 @@ import { ChandoCommand, ProofReviewItem } from '../types/chando';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatRelativeTime } from '../utils/gamification';
 import {
-  compressImageUnder300KB,
+  compressImage,
   CompressedImageResult,
   formatBytes,
 } from '../utils/imageCompressor';
@@ -85,7 +85,7 @@ export function CommandCard({
     setBusyAction('compress');
     setUploadError(null);
     try {
-      const compressed = await compressImageUnder300KB(file, 1200);
+      const compressed = await compressImage(file, 1600);
       setPendingProof(compressed);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Could not compress photo.');

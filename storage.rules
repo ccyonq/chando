@@ -14,11 +14,11 @@ service firebase.storage {
         request.auth.uid == uid;
     }
 
-    // Strictly enforce client-compressed image uploads (< 350KB, JPEG/WebP/PNG only)
+    // Strictly enforce client-compressed image uploads (<= 650KB, JPEG/WebP/PNG only)
     function isValidCompressedImage() {
       return request.resource != null &&
         request.resource.size > 0 &&
-        request.resource.size <= 350 * 1024 &&
+        request.resource.size <= 650 * 1024 &&
         request.resource.contentType.matches('^image/(jpeg|webp|png)$');
     }
 

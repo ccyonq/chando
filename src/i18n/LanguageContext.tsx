@@ -186,8 +186,13 @@ const translations = {
 
     // Edit Profile Modal
     bioLabel: 'Bio',
-    autoCompressedHint: 'Auto-compressed under 300KB on upload',
+    autoCompressedHint: 'Auto-compressed under 600KB on upload',
     saveChanges: 'Save Changes',
+    cropAvatarTitle: 'Crop Profile Photo',
+    cropDragZoomHint: 'Drag to reposition and adjust zoom to frame your profile photo.',
+    cropZoomLabel: 'Zoom',
+    cropReset: 'Reset',
+    cropApply: 'Apply Photo',
 
     // Toasts / Errors
     ownerCantLike: 'Owners cannot like their own proofs (prevents EXP farming).',
@@ -431,8 +436,13 @@ const translations = {
 
     // Edit Profile Modal
     bioLabel: 'ไบโอ',
-    autoCompressedHint: 'ระบบจะบีบอัดรูปให้ต่ำกว่า 300KB อัตโนมัติ',
+    autoCompressedHint: 'ระบบจะบีบอัดรูปให้ต่ำกว่า 600KB อัตโนมัติ',
     saveChanges: 'บันทึกการเปลี่ยนแปลง',
+    cropAvatarTitle: 'ครอบตัดรูปโปรไฟล์',
+    cropDragZoomHint: 'ลากเพื่อจัดตำแหน่งและปรับระดับซูมให้พอดีกรอบ',
+    cropZoomLabel: 'ซูม',
+    cropReset: 'รีเซ็ต',
+    cropApply: 'ใช้รูปนี้',
 
     // Toasts / Errors
     ownerCantLike: 'เจ้าของโปรไฟล์ไม่สามารถกดไลก์หลักฐานของตัวเองได้',
