@@ -1,12 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowDown,
+  ArrowUp,
   Ban,
   Check,
   Loader2,
+  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
+  Star,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -14,11 +19,30 @@ import { useChando } from '../context/ChandoContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { fetchProfileByUsername } from '../firebase/service';
 import { ChandoProfile, ProofReviewItem } from '../types/chando';
-import { formatRelativeTime, getTotalProfileExp, normalizeUsername } from '../utils/gamification';
+import {
+  calculateLevelProgress,
+  formatRelativeTime,
+  getTotalProfileExp,
+  normalizeUsername,
+} from '../utils/gamification';
 import { Avatar } from '../components/Avatar';
 import { OfficialBadge, RankBadge } from '../components/RankBadge';
 
-type AdminTab = 'proofs' | 'users';
+type AdminTab = 'proofs' | 'users' | 'featured';
+
+interface BanModalTarget {
+  profile: ChandoProfile;
+  reviewToDeny?: ProofReviewItem;
+}
+
+function matchesUserQuery(profile: ChandoProfile, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase().replace(/^@+/, '');
+  if (!q) return true;
+  return (
+    profile.username.toLowerCase().includes(q) ||
+    profile.displayName.toLowerCase().includes(q)
+  );
+}
 
 export function AdminDashboardPage() {
   const {
@@ -30,6 +54,9 @@ export function AdminDashboardPage() {
     approvePendingProof,
     denyPendingProof,
     banOrUnbanProfile,
+    setUserLevelAdmin,
+    toggleFeaturedDoerAdmin,
+    moveFeaturedDoerAdmin,
     showToast,
   } = useChando();
 
@@ -42,23 +69,42 @@ export function AdminDashboardPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const [userSearch, setUserSearch] = useState('');
-  const [banReasonInput, setBanReasonInput] = useState('');
   const [lookupResult, setLookupResult] = useState<ChandoProfile | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [levelDrafts, setLevelDrafts] = useState<Record<string, string>>({});
+
+  const [banModalTarget, setBanModalTarget] = useState<BanModalTarget | null>(null);
+  const [banReasonDraft, setBanReasonDraft] = useState('');
+
+  const [featuredSearch, setFeaturedSearch] = useState('');
+  const [featuredLookupResult, setFeaturedLookupResult] = useState<ChandoProfile | null>(null);
+  const [featuredLookupBusy, setFeaturedLookupBusy] = useState(false);
 
   const combinedUsers = useMemo(() => {
     const map = new Map<string, ChandoProfile>();
     for (const p of profiles) map.set(p.uid, p);
     if (lookupResult) map.set(lookupResult.uid, lookupResult);
-    const list = Array.from(map.values()).filter(
-      (p) => p.username !== 'chando' && p.uid !== currentProfile?.uid
+    const list = Array.from(map.values()).sort(
+      (a, b) => getTotalProfileExp(b) - getTotalProfileExp(a)
     );
-    const q = userSearch.trim().toLowerCase().replace(/^@+/, '');
-    if (!q) return list;
-    return list.filter(
-      (p) => p.username.includes(q) || p.displayName.toLowerCase().includes(q)
-    );
-  }, [profiles, lookupResult, currentProfile?.uid, userSearch]);
+    return list.filter((p) => matchesUserQuery(p, userSearch));
+  }, [profiles, lookupResult, userSearch]);
+
+  const featuredList = useMemo(() => {
+    return profiles
+      .filter((p) => p.featured && !p.banned)
+      .sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0));
+  }, [profiles]);
+
+  const availableToFeature = useMemo(() => {
+    const map = new Map<string, ChandoProfile>();
+    for (const p of profiles) map.set(p.uid, p);
+    if (featuredLookupResult) map.set(featuredLookupResult.uid, featuredLookupResult);
+    const list = Array.from(map.values())
+      .filter((p) => !p.featured && !p.banned)
+      .sort((a, b) => getTotalProfileExp(b) - getTotalProfileExp(a));
+    return list.filter((p) => matchesUserQuery(p, featuredSearch));
+  }, [profiles, featuredLookupResult, featuredSearch]);
 
   if (!isAdmin) {
     return (
@@ -118,7 +164,7 @@ export function AdminDashboardPage() {
     }
   };
 
-  const handleBanFromReview = async (review: ProofReviewItem) => {
+  const openBanModalFromReview = (review: ProofReviewItem) => {
     const existingProfile = profiles.find((p) => p.uid === review.ownerUid) ?? {
       uid: review.ownerUid,
       username: review.ownerUsername,
@@ -137,17 +183,61 @@ export function AdminDashboardPage() {
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
+    setBanReasonDraft(denyNotes[review.commandId]?.trim() || '');
+    setBanModalTarget({ profile: existingProfile, reviewToDeny: review });
+  };
 
-    setBusyId(`ban_${review.ownerUid}`);
+  const openBanModalFromUser = (user: ChandoProfile) => {
+    setBanReasonDraft('');
+    setBanModalTarget({ profile: user });
+  };
+
+  const handleConfirmBan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!banModalTarget) return;
+    const { profile, reviewToDeny } = banModalTarget;
+    const reason = banReasonDraft.trim() || t.adminBanReasonDefault;
+
+    setBusyId(`user_${profile.uid}`);
     try {
-      await banOrUnbanProfile(
-        existingProfile,
-        true,
-        denyNotes[review.commandId]?.trim() || t.adminBanReasonDefault
-      );
-      await denyPendingProof(review, denyNotes[review.commandId] ?? '');
+      await banOrUnbanProfile(profile, true, reason);
+      if (reviewToDeny) {
+        await denyPendingProof(reviewToDeny, reason);
+        setDenyNotes((prev) => {
+          const next = { ...prev };
+          delete next[reviewToDeny.commandId];
+          return next;
+        });
+      }
+      if (lookupResult?.uid === profile.uid) {
+        setLookupResult({
+          ...lookupResult,
+          banned: true,
+          banReason: reason,
+        });
+      }
+      setBanModalTarget(null);
+      setBanReasonDraft('');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not ban account.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleUnbanUser = async (target: ChandoProfile) => {
+    setBusyId(`user_${target.uid}`);
+    try {
+      await banOrUnbanProfile(target, false, '');
+      if (lookupResult?.uid === target.uid) {
+        setLookupResult({
+          ...lookupResult,
+          banned: false,
+          banReason: '',
+        });
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not unban account.', 'error');
     } finally {
       setBusyId(null);
     }
@@ -160,33 +250,92 @@ export function AdminDashboardPage() {
     setLookupBusy(true);
     try {
       const found = await fetchProfileByUsername(cleaned);
-      setLookupResult(found);
-      if (!found) {
-        showToast(`@${cleaned} ${t.notFoundSuffix}`, 'error');
+      if (found) {
+        setLookupResult(found);
+      } else {
+        const hasLocalMatch = profiles.some((p) => matchesUserQuery(p, userSearch));
+        if (!hasLocalMatch) {
+          showToast(`@${cleaned} ${t.notFoundSuffix}`, 'error');
+        }
       }
     } finally {
       setLookupBusy(false);
     }
   };
 
-  const handleToggleBan = async (target: ChandoProfile) => {
-    setBusyId(`user_${target.uid}`);
+  const handleFeaturedLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = normalizeUsername(featuredSearch);
+    if (!cleaned) return;
+    setFeaturedLookupBusy(true);
     try {
-      const nextBanned = !target.banned;
-      await banOrUnbanProfile(
-        target,
-        nextBanned,
-        nextBanned ? banReasonInput.trim() || t.adminBanReasonDefault : ''
-      );
+      const found = await fetchProfileByUsername(cleaned);
+      if (found) {
+        setFeaturedLookupResult(found);
+      } else {
+        const hasLocalMatch = profiles.some(
+          (p) => !p.featured && !p.banned && matchesUserQuery(p, featuredSearch)
+        );
+        if (!hasLocalMatch) {
+          showToast(`@${cleaned} ${t.notFoundSuffix}`, 'error');
+        }
+      }
+    } finally {
+      setFeaturedLookupBusy(false);
+    }
+  };
+
+  const handleSetLevel = async (target: ChandoProfile) => {
+    const currentLevel = calculateLevelProgress(getTotalProfileExp(target)).level;
+    const rawDraft = levelDrafts[target.uid] ?? String(currentLevel);
+    const parsed = Number.parseInt(rawDraft, 10);
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 999) {
+      showToast('Enter a valid level between 1 and 999.', 'error');
+      return;
+    }
+
+    setBusyId(`lvl_${target.uid}`);
+    try {
+      await setUserLevelAdmin(target, parsed);
+      setLevelDrafts((prev) => {
+        const next = { ...prev };
+        delete next[target.uid];
+        return next;
+      });
       if (lookupResult?.uid === target.uid) {
-        setLookupResult({
-          ...lookupResult,
-          banned: nextBanned,
-          banReason: nextBanned ? banReasonInput.trim() || t.adminBanReasonDefault : '',
-        });
+        const refreshed = await fetchProfileByUsername(target.username);
+        if (refreshed) setLookupResult(refreshed);
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not update ban status.', 'error');
+      showToast(err instanceof Error ? err.message : 'Could not update level.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleFeatured = async (target: ChandoProfile, nextFeatured: boolean) => {
+    setBusyId(`feat_${target.uid}`);
+    try {
+      await toggleFeaturedDoerAdmin(target, nextFeatured);
+      if (lookupResult?.uid === target.uid) {
+        setLookupResult({ ...lookupResult, featured: nextFeatured });
+      }
+      if (featuredLookupResult?.uid === target.uid) {
+        setFeaturedLookupResult({ ...featuredLookupResult, featured: nextFeatured });
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not update Featured Doers.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMoveFeatured = async (targetUid: string, direction: 'up' | 'down') => {
+    setBusyId(`move_${targetUid}`);
+    try {
+      await moveFeaturedDoerAdmin(targetUid, direction);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not reorder Featured Doers.', 'error');
     } finally {
       setBusyId(null);
     }
@@ -223,14 +372,14 @@ export function AdminDashboardPage() {
       <div
         role="tablist"
         aria-label="Moderation tabs"
-        className="grid grid-cols-2 border-b border-[#2F3336] bg-black"
+        className="flex overflow-x-auto no-scrollbar border-b border-[#2F3336] bg-black"
       >
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'proofs'}
           onClick={() => setActiveTab('proofs')}
-          className={`relative min-h-[48px] px-3 flex items-center justify-center gap-2 text-xs sm:text-sm transition-colors ${
+          className={`relative flex-1 min-w-fit min-h-[48px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
             activeTab === 'proofs'
               ? 'font-bold text-[#E7E9EA]'
               : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
@@ -241,7 +390,7 @@ export function AdminDashboardPage() {
             {pendingProofReviews.length}
           </span>
           {activeTab === 'proofs' && (
-            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-16 h-[3px] rounded-full bg-[#D4FF2A]" />
+            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-[3px] rounded-full bg-[#D4FF2A]" />
           )}
         </button>
 
@@ -250,7 +399,7 @@ export function AdminDashboardPage() {
           role="tab"
           aria-selected={activeTab === 'users'}
           onClick={() => setActiveTab('users')}
-          className={`relative min-h-[48px] px-3 flex items-center justify-center gap-2 text-xs sm:text-sm transition-colors ${
+          className={`relative flex-1 min-w-fit min-h-[48px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
             activeTab === 'users'
               ? 'font-bold text-[#E7E9EA]'
               : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
@@ -261,7 +410,27 @@ export function AdminDashboardPage() {
             {combinedUsers.length}
           </span>
           {activeTab === 'users' && (
-            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-16 h-[3px] rounded-full bg-[#D4FF2A]" />
+            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-[3px] rounded-full bg-[#D4FF2A]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'featured'}
+          onClick={() => setActiveTab('featured')}
+          className={`relative flex-1 min-w-fit min-h-[48px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
+            activeTab === 'featured'
+              ? 'font-bold text-[#E7E9EA]'
+              : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
+          }`}
+        >
+          <span>{t.adminTabFeatured}</span>
+          <span className="text-xs font-mono tabular-nums text-[#71767B]">
+            {featuredList.length}
+          </span>
+          {activeTab === 'featured' && (
+            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-[3px] rounded-full bg-[#D4FF2A]" />
           )}
         </button>
       </div>
@@ -277,7 +446,7 @@ export function AdminDashboardPage() {
           ) : (
             pendingProofReviews.map((review) => {
               const isBusy =
-                busyId === review.commandId || busyId === `ban_${review.ownerUid}`;
+                busyId === review.commandId || busyId === `user_${review.ownerUid}`;
               return (
                 <article
                   key={review.commandId}
@@ -314,7 +483,7 @@ export function AdminDashboardPage() {
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => handleBanFromReview(review)}
+                      onClick={() => openBanModalFromReview(review)}
                       className="min-h-[34px] px-3 py-1 rounded-full border border-[#F4212E]/50 text-[#F4212E] hover:bg-[#F4212E]/10 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors disabled:opacity-50"
                     >
                       <Ban className="w-3 h-3" />
@@ -385,10 +554,10 @@ export function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Tab 2: Accounts & Bans */}
+      {/* Tab 2: Users, Levels & Bans */}
       {activeTab === 'users' && (
         <div>
-          <div className="p-4 border-b border-[#2F3336] space-y-3 bg-[#0D0F12]/40">
+          <div className="p-4 border-b border-[#2F3336] bg-[#0D0F12]/40">
             <form onSubmit={handleExactLookup} className="relative flex items-center gap-2">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-[#71767B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -397,8 +566,18 @@ export function AdminDashboardPage() {
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
                   placeholder={t.adminSearchUsersPlaceholder}
-                  className="w-full rounded-full bg-black border border-[#2F3336] pl-10 pr-4 py-2.5 text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
+                  className="w-full rounded-full bg-black border border-[#2F3336] pl-10 pr-9 py-2.5 text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
                 />
+                {userSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setUserSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#71767B] hover:text-[#E7E9EA]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <button
                 type="submit"
@@ -408,21 +587,6 @@ export function AdminDashboardPage() {
                 {lookupBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Lookup'}
               </button>
             </form>
-
-            <div>
-              <label htmlFor="admin-ban-reason" className="block text-[11px] text-[#71767B] mb-1">
-                {t.adminBanModalHint}
-              </label>
-              <input
-                id="admin-ban-reason"
-                type="text"
-                maxLength={160}
-                value={banReasonInput}
-                onChange={(e) => setBanReasonInput(e.target.value)}
-                placeholder={t.adminBanReasonDefault}
-                className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2 text-xs text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
-              />
-            </div>
           </div>
 
           {combinedUsers.length === 0 ? (
@@ -431,7 +595,263 @@ export function AdminDashboardPage() {
             </div>
           ) : (
             combinedUsers.map((user) => {
-              const rowBusy = busyId === `user_${user.uid}`;
+              const totalExp = getTotalProfileExp(user);
+              const currentLevel = calculateLevelProgress(totalExp).level;
+              const levelDraft = levelDrafts[user.uid] ?? String(currentLevel);
+              const levelBusy = busyId === `lvl_${user.uid}`;
+              const featBusy = busyId === `feat_${user.uid}`;
+              const banBusy = busyId === `user_${user.uid}`;
+              const canBan = user.username !== 'chando' && user.uid !== currentProfile?.uid;
+
+              return (
+                <div
+                  key={user.uid}
+                  className="px-4 py-3.5 border-b border-[#2F3336] space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <Link to={`/${user.username}`} className="flex items-center gap-3 min-w-0">
+                      <Avatar src={user.avatarUrl} name={user.displayName} size="md" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-bold text-[#E7E9EA] truncate">
+                            {user.displayName}
+                          </span>
+                          <OfficialBadge username={user.username} size="sm" />
+                          <RankBadge exp={totalExp} />
+                          {user.featured && (
+                            <span className="px-2 py-0.5 rounded bg-[#D4FF2A]/15 border border-[#D4FF2A]/40 text-[#D4FF2A] text-[10px] font-bold">
+                              {t.adminFeaturedBadge}
+                            </span>
+                          )}
+                          {user.banned && (
+                            <span className="px-2 py-0.5 rounded bg-[#F4212E]/15 border border-[#F4212E]/40 text-[#F4212E] text-[10px] font-bold">
+                              {t.adminBannedBadge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#71767B] font-mono tabular-nums truncate">
+                          @{user.username} · {totalExp} EXP · {user.completedCount} {t.doneLabel}
+                        </p>
+                        {user.banned && user.banReason && (
+                          <p className="text-[11px] text-[#F4212E]/90 mt-0.5 line-clamp-1">
+                            {t.adminBanReasonPrefix} {user.banReason}
+                          </p>
+                        )}
+                      </div>
+                    </Link>
+                  </div>
+
+                  {/* Admin Controls Row: Set Level + Feature + Ban */}
+                  <div className="flex flex-wrap items-center gap-2 pl-0 sm:pl-[52px]">
+                    <div className="inline-flex items-center rounded-full border border-[#2F3336] bg-[#0D0F12] overflow-hidden">
+                      <label
+                        htmlFor={`lvl-input-${user.uid}`}
+                        className="pl-3 pr-1.5 text-[11px] font-mono text-[#71767B]"
+                      >
+                        Lv.
+                      </label>
+                      <input
+                        id={`lvl-input-${user.uid}`}
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={levelDraft}
+                        onChange={(e) =>
+                          setLevelDrafts((prev) => ({
+                            ...prev,
+                            [user.uid]: e.target.value,
+                          }))
+                        }
+                        className="w-14 bg-transparent py-1.5 text-xs font-mono text-[#E7E9EA] focus:outline-none tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        disabled={levelBusy}
+                        onClick={() => handleSetLevel(user)}
+                        className="min-h-[34px] px-3 bg-[#16181C] border-l border-[#2F3336] text-xs font-semibold text-[#D4FF2A] hover:bg-[#1E2228] inline-flex items-center gap-1 disabled:opacity-50 transition-colors"
+                      >
+                        {levelBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        {t.adminSetLevelBtn}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={featBusy}
+                      onClick={() => handleToggleFeatured(user, !user.featured)}
+                      className={`min-h-[34px] px-3.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                        user.featured
+                          ? 'bg-[#D4FF2A] text-black font-bold hover:opacity-90'
+                          : 'border border-[#2F3336] text-[#E7E9EA] hover:border-[#D4FF2A] hover:text-[#D4FF2A]'
+                      }`}
+                    >
+                      {featBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Star className={`w-3.5 h-3.5 ${user.featured ? 'fill-black' : ''}`} />
+                      )}
+                      {user.featured ? t.adminFeaturedBadge : t.adminFeatureBtn}
+                    </button>
+
+                    {canBan && (
+                      <button
+                        type="button"
+                        disabled={banBusy}
+                        onClick={() =>
+                          user.banned ? handleUnbanUser(user) : openBanModalFromUser(user)
+                        }
+                        className={`min-h-[34px] px-3.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                          user.banned
+                            ? 'border border-[#2F3336] bg-[#0D0F12] text-[#E7E9EA] hover:border-[#00BA7C] hover:text-[#00BA7C]'
+                            : 'border border-[#F4212E]/60 text-[#F4212E] hover:bg-[#F4212E]/10'
+                        }`}
+                      >
+                        {banBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : user.banned ? (
+                          <UserCheck className="w-3.5 h-3.5" />
+                        ) : (
+                          <Ban className="w-3.5 h-3.5" />
+                        )}
+                        {user.banned ? t.adminUnbanBtn : t.adminBanBtn}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Tab 3: Curated Featured Doers */}
+      {activeTab === 'featured' && (
+        <div>
+          <div className="p-4 border-b border-[#2F3336] bg-[#0D0F12]/40 space-y-1.5">
+            <h2 className="text-sm font-display font-bold text-[#E7E9EA] flex items-center gap-2">
+              <Star className="w-4 h-4 text-[#D4FF2A]" />
+              <span>{t.adminFeaturedTitle}</span>
+            </h2>
+            <p className="text-xs text-[#71767B] leading-relaxed">{t.adminFeaturedHint}</p>
+          </div>
+
+          {featuredList.length === 0 ? (
+            <div className="px-6 py-10 text-center text-sm text-[#71767B] border-b border-[#2F3336]">
+              {t.adminFeaturedEmpty}
+            </div>
+          ) : (
+            <div className="border-b border-[#2F3336]">
+              {featuredList.map((user, index) => {
+                const isMoving = busyId === `move_${user.uid}` || busyId === `feat_${user.uid}`;
+                return (
+                  <div
+                    key={user.uid}
+                    className="px-4 py-3.5 border-b border-[#2F3336] last:border-b-0 flex items-center justify-between gap-3 bg-[#0D0F12]/30"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-6 text-center font-mono text-xs font-bold text-[#D4FF2A] tabular-nums shrink-0">
+                        #{index + 1}
+                      </span>
+                      <Avatar src={user.avatarUrl} name={user.displayName} size="md" />
+                      <div className="min-w-0">
+                        <Link
+                          to={`/${user.username}`}
+                          className="text-sm font-bold text-[#E7E9EA] hover:underline flex items-center gap-1 truncate"
+                        >
+                          <span className="truncate">{user.displayName}</span>
+                          <OfficialBadge username={user.username} size="sm" />
+                        </Link>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs text-[#71767B] font-mono">
+                            @{user.username}
+                          </span>
+                          <RankBadge exp={getTotalProfileExp(user)} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isMoving || index === 0}
+                        onClick={() => handleMoveFeatured(user.uid, 'up')}
+                        aria-label={`Move @${user.username} up`}
+                        className="w-9 h-9 rounded-full border border-[#2F3336] text-[#E7E9EA] hover:border-[#D4FF2A] hover:text-[#D4FF2A] disabled:opacity-30 inline-flex items-center justify-center transition-colors"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isMoving || index === featuredList.length - 1}
+                        onClick={() => handleMoveFeatured(user.uid, 'down')}
+                        aria-label={`Move @${user.username} down`}
+                        className="w-9 h-9 rounded-full border border-[#2F3336] text-[#E7E9EA] hover:border-[#D4FF2A] hover:text-[#D4FF2A] disabled:opacity-30 inline-flex items-center justify-center transition-colors"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isMoving}
+                        onClick={() => handleToggleFeatured(user, false)}
+                        className="min-h-[36px] px-3 rounded-full border border-[#F4212E]/60 text-[#F4212E] hover:bg-[#F4212E]/10 text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">{t.adminRemoveFeaturedBtn}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Add Creator to Featured Doers */}
+          <div className="p-4 border-b border-[#2F3336] space-y-3 bg-[#0D0F12]/40">
+            <h3 className="text-xs font-semibold text-[#71767B] uppercase tracking-wider">
+              {t.adminFeaturedAddSection}
+            </h3>
+            <form onSubmit={handleFeaturedLookup} className="relative flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#71767B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={featuredSearch}
+                  onChange={(e) => setFeaturedSearch(e.target.value)}
+                  placeholder={t.adminSearchUsersPlaceholder}
+                  className="w-full rounded-full bg-black border border-[#2F3336] pl-10 pr-9 py-2.5 text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#D4FF2A] focus:outline-none"
+                />
+                {featuredSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setFeaturedSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#71767B] hover:text-[#E7E9EA]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={featuredLookupBusy || !featuredSearch.trim()}
+                className="min-h-[40px] px-4 rounded-full border border-[#2F3336] text-xs font-semibold text-[#E7E9EA] hover:bg-[#16181C] disabled:opacity-40 shrink-0"
+              >
+                {featuredLookupBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Lookup'}
+              </button>
+            </form>
+          </div>
+
+          {availableToFeature.length === 0 ? (
+            <div className="px-6 py-12 text-center text-sm text-[#71767B]">
+              No matching creators available to add.
+            </div>
+          ) : (
+            availableToFeature.map((user) => {
+              const featBusy = busyId === `feat_${user.uid}`;
               return (
                 <div
                   key={user.uid}
@@ -446,11 +866,6 @@ export function AdminDashboardPage() {
                         </span>
                         <OfficialBadge username={user.username} size="sm" />
                         <RankBadge exp={getTotalProfileExp(user)} />
-                        {user.banned && (
-                          <span className="px-2 py-0.5 rounded bg-[#F4212E]/15 border border-[#F4212E]/40 text-[#F4212E] text-[10px] font-bold">
-                            {t.adminBannedBadge}
-                          </span>
-                        )}
                       </div>
                       <p className="text-xs text-[#71767B] font-mono truncate">
                         @{user.username} · {user.completedCount} {t.doneLabel}
@@ -460,27 +875,113 @@ export function AdminDashboardPage() {
 
                   <button
                     type="button"
-                    disabled={rowBusy}
-                    onClick={() => handleToggleBan(user)}
-                    className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-50 ${
-                      user.banned
-                        ? 'border border-[#2F3336] bg-[#0D0F12] text-[#E7E9EA] hover:border-[#00BA7C] hover:text-[#00BA7C]'
-                        : 'border border-[#F4212E]/60 text-[#F4212E] hover:bg-[#F4212E]/10'
-                    }`}
+                    disabled={featBusy}
+                    onClick={() => handleToggleFeatured(user, true)}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#D4FF2A] text-black font-bold text-xs inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-50 shrink-0 transition-opacity"
                   >
-                    {rowBusy ? (
+                    {featBusy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : user.banned ? (
-                      <UserCheck className="w-3.5 h-3.5" />
                     ) : (
-                      <Ban className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5" />
                     )}
-                    {user.banned ? t.adminUnbanBtn : t.adminBanBtn}
+                    {t.adminFeatureBtn}
                   </button>
                 </div>
               );
             })
           )}
+        </div>
+      )}
+
+      {/* Ban Confirmation Modal */}
+      {banModalTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => busyId !== `user_${banModalTarget.profile.uid}` && setBanModalTarget(null)}
+        >
+          <form
+            onSubmit={handleConfirmBan}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[#2F3336] bg-[#0D0F12] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[#F4212E]">
+                <Ban className="w-5 h-5" />
+                <h2 className="text-base font-display font-bold text-[#E7E9EA]">
+                  {t.adminBanModalTitle}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBanModalTarget(null)}
+                aria-label="Close"
+                className="w-8 h-8 rounded-full border border-[#2F3336] text-[#71767B] hover:text-[#E7E9EA] flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3 p-3 rounded-xl border border-[#2F3336] bg-black">
+              <Avatar
+                src={banModalTarget.profile.avatarUrl}
+                name={banModalTarget.profile.displayName}
+                size="md"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#E7E9EA] truncate">
+                  {banModalTarget.profile.displayName}
+                </p>
+                <p className="text-xs text-[#71767B] font-mono truncate">
+                  @{banModalTarget.profile.username}
+                </p>
+              </div>
+            </div>
+
+            {banModalTarget.reviewToDeny && (
+              <p className="text-xs text-[#F4212E] bg-[#F4212E]/10 border border-[#F4212E]/30 rounded-xl px-3 py-2">
+                {t.adminBanProofNote}
+              </p>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="modal-ban-reason" className="block text-xs text-[#71767B]">
+                {t.adminBanModalHint}
+              </label>
+              <input
+                id="modal-ban-reason"
+                type="text"
+                maxLength={160}
+                autoFocus
+                value={banReasonDraft}
+                onChange={(e) => setBanReasonDraft(e.target.value)}
+                placeholder={t.adminBanReasonDefault}
+                className="w-full rounded-xl border border-[#2F3336] bg-black px-3.5 py-2.5 text-sm text-[#E7E9EA] placeholder:text-[#71767B] focus:border-[#F4212E] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busyId === `user_${banModalTarget.profile.uid}`}
+                onClick={() => setBanModalTarget(null)}
+                className="min-h-[40px] px-4 rounded-full border border-[#2F3336] text-xs font-semibold text-[#E7E9EA] hover:bg-[#16181C]"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === `user_${banModalTarget.profile.uid}`}
+                className="min-h-[40px] px-5 rounded-full bg-[#F4212E] text-white font-bold text-xs inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-50"
+              >
+                {busyId === `user_${banModalTarget.profile.uid}` ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Ban className="w-3.5 h-3.5" />
+                )}
+                {t.adminBanConfirmBtn}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

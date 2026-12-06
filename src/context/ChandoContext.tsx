@@ -21,6 +21,7 @@ import {
   fetchBlockedIds,
   fetchCommandsByCommander,
   fetchDirectoryProfiles,
+  fetchFeaturedProfiles,
   fetchFollowingCompletedCommands,
   fetchFollowingIds,
   fetchOwnerProofReviews,
@@ -32,7 +33,10 @@ import {
   fetchUserLikedCommandIds,
   fetchUserNotifications,
   markNotificationRead,
+  reorderFeaturedProfilesAdmin,
   setProfileBanStatus,
+  setProfileFeaturedAdmin,
+  setProfileLevelAdmin,
   silentTrashCommand,
   submitProofForReview,
   submitVisitorCommand,
@@ -50,6 +54,7 @@ import {
   ProofReviewItem,
 } from '../types/chando';
 import {
+  calculateLevelProgress,
   EXP_PER_LIKE_COMMANDER,
   EXP_PER_LIKE_OWNER,
   normalizeUsername,
@@ -135,6 +140,9 @@ interface ChandoContextValue {
   approvePendingProof: (review: ProofReviewItem) => Promise<void>;
   denyPendingProof: (review: ProofReviewItem, reason: string) => Promise<void>;
   banOrUnbanProfile: (target: ChandoProfile, banned: boolean, reason: string) => Promise<void>;
+  setUserLevelAdmin: (target: ChandoProfile, level: number) => Promise<void>;
+  toggleFeaturedDoerAdmin: (target: ChandoProfile, featured: boolean) => Promise<void>;
+  moveFeaturedDoerAdmin: (targetUid: string, direction: 'up' | 'down') => Promise<void>;
   toggleLikeCommand: (command: ChandoCommand) => Promise<void>;
   markNotificationAsRead: (id: string) => Promise<void>;
   markAllNotificationsAsRead: () => Promise<void>;
@@ -182,11 +190,15 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
   const refreshPublicLiveFeed = useCallback(async () => {
     if (!isFirebaseConfigured) return;
     try {
-      const [dirProfiles, recentCompleted] = await Promise.all([
+      const [dirProfiles, featuredProfiles, recentCompleted] = await Promise.all([
         fetchDirectoryProfiles(20),
+        fetchFeaturedProfiles(20).catch(() => []),
         fetchRecentCompletedCommands(25),
       ]);
-      setLiveProfiles(dirProfiles);
+      const mergedMap = new Map<string, ChandoProfile>();
+      for (const p of dirProfiles) mergedMap.set(p.uid, p);
+      for (const p of featuredProfiles) mergedMap.set(p.uid, p);
+      setLiveProfiles(Array.from(mergedMap.values()));
       setLiveCommands((prev) => mergeCommandLists(prev, recentCompleted));
     } catch {
       // Directory read errors are non-fatal on cold boot
@@ -296,15 +308,17 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
   const refreshAdminData = useCallback(async () => {
     if (!isFirebaseConfigured || !isAdmin) return;
     try {
-      const [reviews, allProfiles] = await Promise.all([
+      const [reviews, allProfiles, featuredProfiles] = await Promise.all([
         fetchPendingProofReviews(),
         fetchDirectoryProfiles(50),
+        fetchFeaturedProfiles(20).catch(() => []),
       ]);
       setPendingProofReviews(reviews);
       setLiveProfiles((prev) => {
         const map = new Map<string, ChandoProfile>();
         for (const p of prev) map.set(p.uid, p);
         for (const p of allProfiles) map.set(p.uid, p);
+        for (const p of featuredProfiles) map.set(p.uid, p);
         return Array.from(map.values());
       });
     } catch {
@@ -981,6 +995,115 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     [isAdmin, showToast, t.adminUserBannedToast, t.adminUserUnbannedToast]
   );
 
+  const setUserLevelAdmin = useCallback(
+    async (target: ChandoProfile, level: number) => {
+      if (!isAdmin) return;
+      const safeLevel = Math.max(1, Math.min(999, Math.floor(level)));
+      const { ownerExp, commanderExp } = await setProfileLevelAdmin({
+        targetUid: target.uid,
+        level: safeLevel,
+        currentCommanderExp: target.commanderExp,
+      });
+
+      const patchProfile = (p: ChandoProfile): ChandoProfile =>
+        p.uid === target.uid
+          ? { ...p, ownerExp, commanderExp, updatedAt: Date.now() }
+          : p;
+
+      setLiveProfiles((prev) => {
+        const exists = prev.some((p) => p.uid === target.uid);
+        return exists
+          ? prev.map(patchProfile)
+          : [{ ...target, ownerExp, commanderExp, updatedAt: Date.now() }, ...prev];
+      });
+      setLiveProfile((prev) => (prev ? patchProfile(prev) : prev));
+
+      const rankName = calculateLevelProgress(ownerExp + commanderExp).rank.name;
+      showToast(`@${target.username} → Lv.${safeLevel} (${rankName})`, 'success');
+    },
+    [isAdmin, showToast]
+  );
+
+  const toggleFeaturedDoerAdmin = useCallback(
+    async (target: ChandoProfile, featured: boolean) => {
+      if (!isAdmin) return;
+      const currentFeatured = liveProfiles
+        .filter((p) => p.featured)
+        .sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0));
+      const nextOrder = featured
+        ? currentFeatured.length > 0
+          ? Math.max(...currentFeatured.map((p) => p.featuredOrder ?? 0)) + 1
+          : 0
+        : 0;
+
+      await setProfileFeaturedAdmin({
+        targetUid: target.uid,
+        featured,
+        featuredOrder: nextOrder,
+      });
+
+      const patchProfile = (p: ChandoProfile): ChandoProfile =>
+        p.uid === target.uid
+          ? { ...p, featured, featuredOrder: nextOrder, updatedAt: Date.now() }
+          : p;
+
+      setLiveProfiles((prev) => {
+        const exists = prev.some((p) => p.uid === target.uid);
+        return exists
+          ? prev.map(patchProfile)
+          : [{ ...target, featured, featuredOrder: nextOrder, updatedAt: Date.now() }, ...prev];
+      });
+      setLiveProfile((prev) => (prev ? patchProfile(prev) : prev));
+
+      showToast(
+        featured
+          ? `${t.adminFeaturedAddedToast}${target.username}`
+          : `${t.adminFeaturedRemovedToast}${target.username}`,
+        featured ? 'success' : 'default'
+      );
+    },
+    [isAdmin, liveProfiles, showToast, t.adminFeaturedAddedToast, t.adminFeaturedRemovedToast]
+  );
+
+  const moveFeaturedDoerAdmin = useCallback(
+    async (targetUid: string, direction: 'up' | 'down') => {
+      if (!isAdmin) return;
+      const ordered = liveProfiles
+        .filter((p) => p.featured && !p.banned)
+        .sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0));
+
+      const idx = ordered.findIndex((p) => p.uid === targetUid);
+      if (idx === -1) return;
+      const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= ordered.length) return;
+
+      const reordered = [...ordered];
+      const [moved] = reordered.splice(idx, 1);
+      reordered.splice(swapIdx, 0, moved);
+
+      const orderedUids = reordered.map((p) => p.uid);
+      await reorderFeaturedProfilesAdmin(orderedUids);
+
+      const orderMap = new Map<string, number>();
+      orderedUids.forEach((uid, order) => orderMap.set(uid, order));
+
+      setLiveProfiles((prev) =>
+        prev.map((p) =>
+          orderMap.has(p.uid)
+            ? { ...p, featured: true, featuredOrder: orderMap.get(p.uid)! }
+            : p
+        )
+      );
+      setLiveProfile((prev) =>
+        prev && orderMap.has(prev.uid)
+          ? { ...prev, featured: true, featuredOrder: orderMap.get(prev.uid)! }
+          : prev
+      );
+      showToast(t.adminFeaturedReorderedToast, 'success');
+    },
+    [isAdmin, liveProfiles, showToast, t.adminFeaturedReorderedToast]
+  );
+
   const toggleLikeCommand = useCallback(
     async (command: ChandoCommand) => {
       if (!currentProfile) {
@@ -1127,6 +1250,9 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     approvePendingProof,
     denyPendingProof,
     banOrUnbanProfile,
+    setUserLevelAdmin,
+    toggleFeaturedDoerAdmin,
+    moveFeaturedDoerAdmin,
     toggleLikeCommand,
     markNotificationAsRead,
     markAllNotificationsAsRead,

@@ -116,6 +116,8 @@ service cloud.firestore {
           'followingCount',
           'lastExpCommandId',
           'lastFollowUid',
+          'featured',
+          'featuredOrder',
           'banned',
           'banReason',
           'bannedAt',
@@ -147,6 +149,8 @@ service cloud.firestore {
         (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
         (!('lastExpCommandId' in data) || (data.lastExpCommandId is string && data.lastExpCommandId.size() <= 128 && data.lastExpCommandId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
         (!('lastFollowUid' in data) || (data.lastFollowUid is string && data.lastFollowUid.size() <= 128 && data.lastFollowUid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('featuredOrder' in data) || (data.featuredOrder is int && data.featuredOrder >= 0 && data.featuredOrder <= 1000)) &&
         (!('banned' in data) || data.banned is bool) &&
         (!('banReason' in data) || (data.banReason is string && data.banReason.size() <= 200)) &&
         (!('bannedAt' in data) || data.bannedAt == null || data.bannedAt is timestamp) &&
@@ -383,7 +387,10 @@ service cloud.firestore {
     // =========================================================================
     match /profiles/{uid} {
       allow get: if isValidId(uid);
-      allow list: if request.query.limit <= 50 && resource.data.ownerExp >= 0;
+      allow list: if request.query.limit <= 50 && (
+        resource.data.ownerExp >= 0 ||
+        resource.data.featured == true
+      );
 
       allow create: if isOwner(uid) &&
         isValidId(uid) &&
@@ -395,6 +402,8 @@ service cloud.firestore {
         incoming().declinedCount == 0 &&
         (!('followersCount' in incoming()) || incoming().followersCount == 0) &&
         (!('followingCount' in incoming()) || incoming().followingCount == 0) &&
+        (!('featured' in incoming()) || incoming().featured == false) &&
+        (!('featuredOrder' in incoming()) || incoming().featuredOrder == 0) &&
         (!('banned' in incoming()) || incoming().banned == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
@@ -416,6 +425,16 @@ service cloud.firestore {
             'banned' in incoming() &&
             incoming().banned is bool &&
             incoming().diff(existing()).affectedKeys().hasOnly(['banned', 'banReason', 'bannedAt', 'updatedAt'])
+          ) ||
+          // Action 0B: Official admin sets user level (adjusts EXP cleanly)
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownerExp', 'commanderExp', 'updatedAt'])
+          ) ||
+          // Action 0C: Official admin curates featured doers list and order
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['featured', 'featuredOrder', 'updatedAt'])
           ) ||
           // Action 1: Owner updates profile identity / bio / Hall of Fame / allowed boundary tags
           (

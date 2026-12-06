@@ -225,7 +225,8 @@ const translations = {
     adminAccessRestrictedDesc:
       'This moderation dashboard is reserved exclusively for the official @chando account.',
     adminTabProofs: 'Pending Proofs',
-    adminTabUsers: 'Accounts & Bans',
+    adminTabUsers: 'Users & Levels',
+    adminTabFeatured: 'Featured Doers',
     adminNoPendingProofs: 'All caught up. No proof submissions waiting for moderation.',
     adminApprovePublish: 'Approve & Publish',
     adminDenyGuideline: 'Deny (Guideline)',
@@ -240,7 +241,25 @@ const translations = {
     adminUserBannedToast: 'Account suspended: @',
     adminUserUnbannedToast: 'Suspension lifted: @',
     adminBanModalHint: 'Reason for suspension (optional):',
+    adminBanModalTitle: 'Suspend Account',
+    adminBanConfirmBtn: 'Confirm Ban',
+    adminBanProofNote: 'This pending proof will also be denied.',
+    adminBanReasonPrefix: 'Reason:',
     adminRefreshQueue: 'Refresh',
+    adminSetLevelLabel: 'Level',
+    adminSetLevelBtn: 'Set Level',
+    adminFeatureBtn: 'Feature',
+    adminFeaturedBadge: 'Featured',
+    adminRemoveFeaturedBtn: 'Remove',
+    adminFeaturedAddedToast: 'Added to Featured Doers: @',
+    adminFeaturedRemovedToast: 'Removed from Featured Doers: @',
+    adminFeaturedReorderedToast: 'Featured Doers order updated.',
+    adminFeaturedTitle: 'Curated Featured Doers',
+    adminFeaturedHint:
+      'Selected creators appear in the Featured Doers strip on Discover in this exact order. When none are selected, Discover automatically shows the top 4 creators by EXP.',
+    adminFeaturedEmpty:
+      'No creators pinned yet. Add creators below or from the Users tab to customize Featured Doers.',
+    adminFeaturedAddSection: 'Add Creator to Featured Doers',
 
     // Proof Moderation States
     proofPendingModerationTitle: 'Submitted · Pending Moderation Review',
@@ -482,7 +501,8 @@ const translations = {
     adminAccessRestrictedDesc:
       'แดชบอร์ดนี้สงวนไว้สำหรับบัญชีทางการ @chando เท่านั้น',
     adminTabProofs: 'หลักฐานรอตรวจ',
-    adminTabUsers: 'บัญชีและการแบน',
+    adminTabUsers: 'ผู้ใช้และเลเวล',
+    adminTabFeatured: 'ผู้ท้าทายแนะนำ',
     adminNoPendingProofs: 'ตรวจสอบครบแล้ว ไม่มีรูปหลักฐานที่รอการอนุมัติในขณะนี้',
     adminApprovePublish: 'อนุมัติและเผยแพร่',
     adminDenyGuideline: 'ปฏิเสธ (ไม่ผ่านเกณฑ์)',
@@ -497,7 +517,25 @@ const translations = {
     adminUserBannedToast: 'ระงับบัญชีแล้ว: @',
     adminUserUnbannedToast: 'ปลดระงับบัญชีแล้ว: @',
     adminBanModalHint: 'เหตุผลในการระงับบัญชี (ไม่บังคับ):',
+    adminBanModalTitle: 'ยืนยันการระงับบัญชี',
+    adminBanConfirmBtn: 'ยืนยันระงับบัญชี',
+    adminBanProofNote: 'รูปหลักฐานที่รอตรวจนี้จะถูกปฏิเสธด้วย',
+    adminBanReasonPrefix: 'เหตุผล:',
     adminRefreshQueue: 'รีเฟรช',
+    adminSetLevelLabel: 'เลเวล',
+    adminSetLevelBtn: 'ตั้งเลเวล',
+    adminFeatureBtn: 'แนะนำ',
+    adminFeaturedBadge: 'แนะนำอยู่',
+    adminRemoveFeaturedBtn: 'นำออก',
+    adminFeaturedAddedToast: 'เพิ่มในผู้ท้าทายแนะนำแล้ว: @',
+    adminFeaturedRemovedToast: 'นำออกจากผู้ท้าทายแนะนำแล้ว: @',
+    adminFeaturedReorderedToast: 'อัปเดตลำดับผู้ท้าทายแนะนำแล้ว',
+    adminFeaturedTitle: 'จัดลำดับผู้ท้าทายแนะนำ (Featured Doers)',
+    adminFeaturedHint:
+      'ครีเอเตอร์ที่เลือกจะแสดงในส่วน Featured Doers บนหน้าสำรวจตามลำดับนี้ หากยังไม่ได้เลือก ระบบจะแสดง 4 อันดับแรกตาม EXP อัตโนมัติ',
+    adminFeaturedEmpty:
+      'ยังไม่ได้ปักหมุดผู้ท้าทายแนะนำ เลือกเพิ่มครีเอเตอร์ด้านล่างหรือจากแท็บผู้ใช้ได้เลย',
+    adminFeaturedAddSection: 'เพิ่มครีเอเตอร์เข้า Featured Doers',
 
     // Proof Moderation States
     proofPendingModerationTitle: 'ส่งแล้ว · รอการตรวจสอบจากผู้ดูแล',

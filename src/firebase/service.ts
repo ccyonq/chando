@@ -26,6 +26,7 @@ import {
 import {
   calculateLevelProgress,
   COMMAND_DEADLINE_MS,
+  EXP_PER_LEVEL,
   EXP_PER_LIKE_COMMANDER,
   EXP_PER_LIKE_OWNER,
   getTotalProfileExp,
@@ -63,6 +64,8 @@ function mapProfile(data: Record<string, unknown>, id: string): ChandoProfile {
     declinedCount: typeof data.declinedCount === 'number' ? data.declinedCount : 0,
     followersCount: typeof data.followersCount === 'number' ? data.followersCount : 0,
     followingCount: typeof data.followingCount === 'number' ? data.followingCount : 0,
+    featured: Boolean(data.featured),
+    featuredOrder: typeof data.featuredOrder === 'number' ? data.featuredOrder : 0,
     banned: Boolean(data.banned),
     banReason: typeof data.banReason === 'string' ? data.banReason : '',
     bannedAt: data.bannedAt ? toMillis(data.bannedAt) : null,
@@ -258,6 +261,24 @@ export async function fetchDirectoryProfiles(maxResults: number = 20): Promise<C
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => mapProfile(d.data(), d.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchFeaturedProfiles(maxResults: number = 20): Promise<ChandoProfile[]> {
+  if (!db) return [];
+  const path = 'profiles';
+  try {
+    const q = query(
+      collection(db, path),
+      where('featured', '==', true),
+      limit(maxResults)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => mapProfile(d.data(), d.id))
+      .sort((a, b) => (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -1020,6 +1041,72 @@ export async function setProfileBanStatus(params: {
       bannedAt: params.banned ? serverTimestamp() : null,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setProfileLevelAdmin(params: {
+  targetUid: string;
+  level: number;
+  currentCommanderExp: number;
+}): Promise<{ ownerExp: number; commanderExp: number }> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const safeLevel = Math.max(1, Math.min(999, Math.floor(params.level)));
+  const targetTotalExp = (safeLevel - 1) * EXP_PER_LEVEL;
+  const safeCommanderExp = Math.max(0, Math.floor(params.currentCommanderExp || 0));
+  const nextOwnerExp =
+    targetTotalExp >= safeCommanderExp ? targetTotalExp - safeCommanderExp : 0;
+  const nextCommanderExp =
+    targetTotalExp >= safeCommanderExp ? safeCommanderExp : targetTotalExp;
+
+  const path = `profiles/${params.targetUid}`;
+  try {
+    await updateDoc(doc(db, 'profiles', params.targetUid), {
+      ownerExp: nextOwnerExp,
+      commanderExp: nextCommanderExp,
+      updatedAt: serverTimestamp(),
+    });
+    return { ownerExp: nextOwnerExp, commanderExp: nextCommanderExp };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setProfileFeaturedAdmin(params: {
+  targetUid: string;
+  featured: boolean;
+  featuredOrder: number;
+}): Promise<void> {
+  if (!db) throw new Error('Firestore is not configured.');
+  const safeOrder = Math.max(0, Math.min(1000, Math.floor(params.featuredOrder)));
+  const path = `profiles/${params.targetUid}`;
+  try {
+    await updateDoc(doc(db, 'profiles', params.targetUid), {
+      featured: params.featured,
+      featuredOrder: params.featured ? safeOrder : 0,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function reorderFeaturedProfilesAdmin(orderedUids: string[]): Promise<void> {
+  if (!db || orderedUids.length === 0) return;
+  const path = 'profiles';
+  try {
+    const batch = writeBatch(db);
+    const now = serverTimestamp();
+    const capped = orderedUids.slice(0, 20);
+    for (let index = 0; index < capped.length; index++) {
+      batch.update(doc(db, 'profiles', capped[index]), {
+        featured: true,
+        featuredOrder: index,
+        updatedAt: now,
+      });
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

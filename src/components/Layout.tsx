@@ -283,7 +283,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {t.activeDoers}
             </h2>
             <div className="space-y-3">
-              {profiles.slice(0, 5).map((p) => (
+              {profiles.filter((p) => !p.banned).slice(0, 5).map((p) => (
                 <Link
                   key={p.uid}
                   to={`/${p.username}`}

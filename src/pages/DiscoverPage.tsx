@@ -37,6 +37,20 @@ export function DiscoverPage() {
     [profiles, blockedIds]
   );
 
+  const featuredProfiles = useMemo(() => {
+    const pinned = visibleProfiles
+      .filter((p) => p.featured)
+      .sort((a, b) => {
+        const orderDiff = (a.featuredOrder ?? 0) - (b.featuredOrder ?? 0);
+        if (orderDiff !== 0) return orderDiff;
+        return getTotalProfileExp(b) - getTotalProfileExp(a);
+      });
+    if (pinned.length > 0) return pinned;
+    return [...visibleProfiles]
+      .sort((a, b) => getTotalProfileExp(b) - getTotalProfileExp(a))
+      .slice(0, 4);
+  }, [visibleProfiles]);
+
   const bannedUids = useMemo(
     () => new Set(profiles.filter((p) => p.banned).map((p) => p.uid)),
     [profiles]
@@ -139,7 +153,7 @@ export function DiscoverPage() {
       </section>
 
       {/* Featured Profiles Strip */}
-      {visibleProfiles.length > 0 && (
+      {featuredProfiles.length > 0 && (
         <section className="px-4 py-4 border-b border-[#2F3336] space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
@@ -151,7 +165,7 @@ export function DiscoverPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {visibleProfiles.slice(0, 4).map((p) => {
+            {featuredProfiles.map((p) => {
               const rate = calculateAcceptanceRate(p.acceptedCount, p.declinedCount);
               return (
                 <Link

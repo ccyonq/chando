@@ -71,6 +71,12 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]*$"
         },
+        "featured": {
+          "type": "boolean"
+        },
+        "featuredOrder": {
+          "type": "number"
+        },
         "banned": {
           "type": "boolean"
         },

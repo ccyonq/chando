@@ -30,6 +30,8 @@ export interface ChandoProfile {
   declinedCount: number;
   followersCount: number;
   followingCount: number;
+  featured?: boolean;
+  featuredOrder?: number;
   banned?: boolean;
   banReason?: string;
   bannedAt?: number | null;
