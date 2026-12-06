@@ -19,6 +19,7 @@ import {
   declineCommandWontDo,
   denyProofReview,
   fetchBlockedIds,
+  fetchCommandById,
   fetchCommandsByCommander,
   fetchDirectoryProfiles,
   fetchFeaturedProfiles,
@@ -146,6 +147,7 @@ interface ChandoContextValue {
   toggleLikeCommand: (command: ChandoCommand) => Promise<void>;
   markNotificationAsRead: (id: string) => Promise<void>;
   markAllNotificationsAsRead: () => Promise<void>;
+  resolveNotificationTarget: (notification: ChandoNotification) => Promise<string>;
 }
 
 const ChandoContext = createContext<ChandoContextValue | null>(null);
@@ -1198,6 +1200,76 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     setLiveNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   }, [liveNotifications]);
 
+  const resolveNotificationTarget = useCallback(
+    async (notification: ChandoNotification): Promise<string> => {
+      if (notification.type === 'new_follower') {
+        return `/${notification.actorUsername}`;
+      }
+
+      const mapStatusToTab = (status: ChandoCommand['status']): string => {
+        if (status === 'completed') return 'completed';
+        if (status === 'in_progress') return 'in_progress';
+        return 'pending';
+      };
+
+      const cmdId = notification.commandId;
+      let targetCommand: ChandoCommand | null =
+        cmdId && !cmdId.startsWith('follow_')
+          ? liveCommands.find((c) => c.id === cmdId) ?? null
+          : null;
+
+      if (!targetCommand && cmdId && !cmdId.startsWith('follow_') && isFirebaseConfigured) {
+        try {
+          targetCommand = await fetchCommandById(cmdId);
+          if (targetCommand) {
+            setLiveCommands((prev) => mergeCommandLists(prev, [targetCommand!]));
+          }
+        } catch {
+          targetCommand = null;
+        }
+      }
+
+      if (targetCommand) {
+        const statusTab = mapStatusToTab(targetCommand.status);
+        const queryCmd = encodeURIComponent(targetCommand.id);
+
+        if (notification.type === 'level_up' && currentProfile) {
+          if (targetCommand.ownerUid === currentProfile.uid) {
+            return `/${currentProfile.username}?tab=${statusTab}&cmd=${queryCmd}`;
+          }
+          if (targetCommand.commanderUid === currentProfile.uid) {
+            return `/${currentProfile.username}?tab=commanded&cmd=${queryCmd}`;
+          }
+        }
+
+        return `/${targetCommand.ownerUsername}?tab=${statusTab}&cmd=${queryCmd}`;
+      }
+
+      const selfUsername = currentProfile?.username ?? notification.actorUsername;
+      switch (notification.type) {
+        case 'new_command':
+          return `/${selfUsername}?tab=pending`;
+        case 'proof_approved':
+          return `/${selfUsername}?tab=completed`;
+        case 'proof_rejected':
+          return `/${selfUsername}?tab=in_progress`;
+        case 'proof_liked':
+          return `/${selfUsername}?tab=completed`;
+        case 'level_up':
+          return `/${selfUsername}`;
+        case 'command_accepted':
+          return `/${notification.actorUsername}?tab=in_progress`;
+        case 'command_declined':
+          return `/${notification.actorUsername}?tab=pending`;
+        case 'proof_uploaded':
+          return `/${notification.actorUsername}?tab=completed`;
+        default:
+          return `/${notification.actorUsername}`;
+      }
+    },
+    [currentProfile, liveCommands]
+  );
+
   const value: ChandoContextValue = {
     firebaseReady: isFirebaseConfigured,
     authReady,
@@ -1254,6 +1326,7 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     toggleLikeCommand,
     markNotificationAsRead,
     markAllNotificationsAsRead,
+    resolveNotificationTarget,
   };
 
   return <ChandoContext.Provider value={value}>{children}</ChandoContext.Provider>;

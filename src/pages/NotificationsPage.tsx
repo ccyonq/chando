@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Camera,
   Check,
   CheckCheck,
+  ChevronRight,
   Heart,
+  Loader2,
   MessageSquarePlus,
   ShieldAlert,
   ShieldCheck,
@@ -16,7 +18,7 @@ import {
 import { useChando } from '../context/ChandoContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatRelativeTime } from '../utils/gamification';
-import { NotificationType } from '../types/chando';
+import { ChandoNotification, NotificationType } from '../types/chando';
 import { OfficialBadge } from '../components/RankBadge';
 
 type NotificationFilterTab = 'all' | 'commands' | 'likes' | 'followers';
@@ -61,10 +63,29 @@ export function NotificationsPage() {
     openAuthModal,
     markNotificationAsRead,
     markAllNotificationsAsRead,
+    resolveNotificationTarget,
   } = useChando();
 
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<NotificationFilterTab>('all');
+  const [openingId, setOpeningId] = useState<string | null>(null);
+
+  const handleOpenNotification = async (ntf: ChandoNotification) => {
+    if (openingId) return;
+    setOpeningId(ntf.id);
+    if (!ntf.read) {
+      markNotificationAsRead(ntf.id).catch(() => {
+        // Non-fatal: still navigate to target
+      });
+    }
+    try {
+      const targetUrl = await resolveNotificationTarget(ntf);
+      navigate(targetUrl);
+    } finally {
+      setOpeningId(null);
+    }
+  };
 
   const counts = useMemo(() => {
     let commands = 0;
@@ -200,52 +221,71 @@ export function NotificationsPage() {
         </div>
       ) : (
         <div>
-          {filteredNotifications.map((ntf) => (
-            <div
-              key={ntf.id}
-              onClick={() => !ntf.read && markNotificationAsRead(ntf.id)}
-              className={`px-4 py-4 border-b border-[#2F3336] flex items-start gap-3.5 cursor-pointer transition-colors ${
-                ntf.read ? 'bg-black hover:bg-[#0D0F12]/40' : 'bg-[#0D0F12] hover:bg-[#16181C]/60'
-              }`}
-            >
-              <div className="w-9 h-9 rounded-full border border-[#2F3336] bg-black flex items-center justify-center shrink-0 mt-0.5">
-                <NotificationIcon type={ntf.type} />
-              </div>
-
-              <div className="flex-1 min-w-0 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm text-[#E7E9EA] font-medium leading-snug">
-                    {ntf.type === 'proof_rejected'
-                      ? t.proofRejectedNotif
-                      : ntf.type === 'proof_approved'
-                      ? t.proofApprovedNotif
-                      : ntf.message}
-                  </p>
-                  <span className="text-xs text-[#71767B] font-mono tabular-nums shrink-0">
-                    {formatRelativeTime(ntf.createdAt)}
-                  </span>
+          {filteredNotifications.map((ntf) => {
+            const isOpening = openingId === ntf.id;
+            return (
+              <div
+                key={ntf.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleOpenNotification(ntf)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpenNotification(ntf);
+                  }
+                }}
+                className={`px-4 py-4 border-b border-[#2F3336] flex items-start gap-3.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D4FF2A] ${
+                  ntf.read ? 'bg-black hover:bg-[#0D0F12]/60' : 'bg-[#0D0F12] hover:bg-[#16181C]/70'
+                }`}
+              >
+                <div className="w-9 h-9 rounded-full border border-[#2F3336] bg-black flex items-center justify-center shrink-0 mt-0.5">
+                  <NotificationIcon type={ntf.type} />
                 </div>
-                {ntf.type !== 'new_follower' && ntf.commandText && (
-                  <p className="text-xs text-[#71767B] line-clamp-2">
-                    “{ntf.commandText}”
-                  </p>
-                )}
-                <div className="pt-1 flex items-center gap-3 text-xs">
-                  <Link
-                    to={`/${ntf.actorUsername}`}
-                    className="text-[#D4FF2A] hover:underline font-mono inline-flex items-center gap-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <span>@{ntf.actorUsername}</span>
-                    <OfficialBadge username={ntf.actorUsername} size="sm" />
-                  </Link>
-                  {!ntf.read && (
-                    <span className="text-[#71767B]">{t.unreadClickDismiss}</span>
+
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm text-[#E7E9EA] font-medium leading-snug">
+                      {ntf.type === 'proof_rejected'
+                        ? t.proofRejectedNotif
+                        : ntf.type === 'proof_approved'
+                        ? t.proofApprovedNotif
+                        : ntf.message}
+                    </p>
+                    <span className="text-xs text-[#71767B] font-mono tabular-nums shrink-0">
+                      {formatRelativeTime(ntf.createdAt)}
+                    </span>
+                  </div>
+                  {ntf.type !== 'new_follower' && ntf.commandText && (
+                    <p className="text-xs text-[#71767B] line-clamp-2">
+                      “{ntf.commandText}”
+                    </p>
+                  )}
+                  <div className="pt-1 flex items-center gap-3 text-xs">
+                    <Link
+                      to={`/${ntf.actorUsername}`}
+                      className="text-[#D4FF2A] hover:underline font-mono inline-flex items-center gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span>@{ntf.actorUsername}</span>
+                      <OfficialBadge username={ntf.actorUsername} size="sm" />
+                    </Link>
+                    {!ntf.read && (
+                      <span className="text-[#71767B]">{t.unreadClickDismiss}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="self-center shrink-0 text-[#71767B]">
+                  {isOpening ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#D4FF2A]" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4" />
                   )}
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

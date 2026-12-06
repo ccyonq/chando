@@ -159,9 +159,6 @@ export function DiscoverPage() {
             <h2 className="text-xs font-semibold text-[#71767B] tracking-wide">
               {t.featuredDoers}
             </h2>
-            <span className="text-xs text-[#71767B] font-mono tabular-nums">
-              {visibleProfiles.length} {t.activeCountSuffix}
-            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

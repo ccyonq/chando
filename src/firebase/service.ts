@@ -309,6 +309,18 @@ export async function updateOwnerProfile(
   }
 }
 
+export async function fetchCommandById(commandId: string): Promise<ChandoCommand | null> {
+  if (!db || !commandId) return null;
+  const path = `commands/${commandId}`;
+  try {
+    const snap = await getDoc(doc(db, 'commands', commandId));
+    if (!snap.exists()) return null;
+    return mapCommand(snap.data(), snap.id);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
 export async function fetchProfileCommands(ownerUid: string): Promise<ChandoCommand[]> {
   if (!db) return [];
   const path = 'commands';
@@ -873,11 +885,18 @@ export async function submitProofForReview(params: {
   const reviewRef = doc(db, 'proof_reviews', params.command.id);
   const cmdRef = doc(db, 'commands', params.command.id);
 
+  let reviewExists = false;
   try {
     const existingReview = await getDoc(reviewRef);
+    reviewExists = existingReview.exists();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `proof_reviews/${params.command.id}`);
+  }
+
+  try {
     const batch = writeBatch(db);
 
-    if (existingReview.exists()) {
+    if (reviewExists) {
       batch.update(reviewRef, {
         proofImageUrl: cleanUrl,
         status: 'pending_review',

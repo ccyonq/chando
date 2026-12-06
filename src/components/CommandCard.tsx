@@ -32,6 +32,7 @@ interface CommandCardProps {
   isLiked: boolean;
   isPinnedInHallOfFame?: boolean;
   showOwnerHeader?: boolean;
+  highlighted?: boolean;
   ownerProofReview?: ProofReviewItem;
   onAccept?: (command: ChandoCommand) => Promise<void>;
   onDecline?: (command: ChandoCommand) => Promise<void>;
@@ -48,6 +49,7 @@ export function CommandCard({
   isLiked,
   isPinnedInHallOfFame = false,
   showOwnerHeader = false,
+  highlighted = false,
   ownerProofReview,
   onAccept,
   onDecline,
@@ -103,7 +105,14 @@ export function CommandCard({
   };
 
   return (
-    <article className="px-4 py-4 border-b border-[#2F3336] transition-colors hover:bg-[#0D0F12]/40">
+    <article
+      id={`cmd-${command.id}`}
+      className={`px-4 py-4 border-b border-[#2F3336] transition-colors duration-500 ${
+        highlighted
+          ? 'bg-[#D4FF2A]/[0.07] ring-1 ring-inset ring-[#D4FF2A]/70'
+          : 'hover:bg-[#0D0F12]/40'
+      }`}
+    >
       {/* Header Row: Commander Identity + Timestamp + Status Metadata */}
       <div className="flex items-start gap-3">
         <Link to={`/${command.commanderUsername}`} className="shrink-0 mt-0.5">

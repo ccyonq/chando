@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -35,9 +35,21 @@ import { EditProfileModal } from '../components/EditProfileModal';
 
 type FeedTab = 'completed' | 'in_progress' | 'pending' | 'commanded';
 
+const VALID_FEED_TABS = new Set<FeedTab>(['completed', 'in_progress', 'pending', 'commanded']);
+
+function parseFeedTab(raw: string | null): FeedTab | null {
+  if (raw && VALID_FEED_TABS.has(raw as FeedTab)) {
+    return raw as FeedTab;
+  }
+  return null;
+}
+
 export function ProfilePage() {
   const { username: rawParam } = useParams<{ username: string }>();
   const normalizedTarget = normalizeUsername(rawParam ?? '');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = parseFeedTab(searchParams.get('tab'));
+  const cmdParam = searchParams.get('cmd');
 
   const {
     profiles,
@@ -68,8 +80,10 @@ export function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [fetchedProfile, setFetchedProfile] = useState<ChandoProfile | null>(null);
   const [blockedByTarget, setBlockedByTarget] = useState(false);
-  const [activeTab, setActiveTab] = useState<FeedTab>('completed');
-  const userPickedTabRef = useRef(false);
+  const [activeTab, setActiveTab] = useState<FeedTab>(() => tabParam ?? 'completed');
+  const [highlightedCommandId, setHighlightedCommandId] = useState<string | null>(null);
+  const userPickedTabRef = useRef(Boolean(tabParam));
+  const handledCmdScrollRef = useRef<string | null>(null);
   const draftStorageKey = `chando_draft_cmd_${normalizedTarget}`;
   const [commandInput, setCommandInput] = useState(() => {
     try {
@@ -104,8 +118,16 @@ export function ProfilePage() {
     setLoading(true);
     setBlockedByTarget(false);
     setBlockMenuOpen(false);
-    setActiveTab('completed');
-    userPickedTabRef.current = false;
+    setHighlightedCommandId(null);
+    handledCmdScrollRef.current = null;
+    const initialTab = parseFeedTab(new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab'));
+    if (initialTab) {
+      setActiveTab(initialTab);
+      userPickedTabRef.current = true;
+    } else {
+      setActiveTab('completed');
+      userPickedTabRef.current = false;
+    }
     try {
       setCommandInput(window.sessionStorage.getItem(draftStorageKey) ?? '');
     } catch {
@@ -187,14 +209,67 @@ export function ProfilePage() {
   }, [profileCommands, currentProfile]);
 
   useEffect(() => {
-    if (!loading && isOwner && !userPickedTabRef.current && completedCommands.length === 0) {
+    if (tabParam) {
+      setActiveTab(tabParam);
+      userPickedTabRef.current = true;
+    }
+  }, [tabParam]);
+
+  useEffect(() => {
+    if (!loading && isOwner && !userPickedTabRef.current && !cmdParam && completedCommands.length === 0) {
       if (pendingCommands.length > 0) {
         setActiveTab('pending');
       } else if (inProgressCommands.length > 0) {
         setActiveTab('in_progress');
       }
     }
-  }, [loading, isOwner, completedCommands.length, pendingCommands.length, inProgressCommands.length]);
+  }, [loading, isOwner, cmdParam, completedCommands.length, pendingCommands.length, inProgressCommands.length]);
+
+  useEffect(() => {
+    if (!cmdParam || loading) return;
+    const arrivalKey = `${normalizedTarget}:${cmdParam}:${tabParam ?? ''}`;
+    if (handledCmdScrollRef.current === arrivalKey) return;
+
+    let resolvedTab: FeedTab | null = null;
+    if (tabParam === 'commanded' && commandedByUser.some((c) => c.id === cmdParam)) {
+      resolvedTab = 'commanded';
+    } else {
+      const matched = profileCommands.find((c) => c.id === cmdParam);
+      if (matched) {
+        resolvedTab =
+          matched.status === 'completed'
+            ? 'completed'
+            : matched.status === 'in_progress'
+            ? 'in_progress'
+            : 'pending';
+      } else if (commandedByUser.some((c) => c.id === cmdParam)) {
+        resolvedTab = 'commanded';
+      }
+    }
+
+    if (!resolvedTab) return;
+
+    handledCmdScrollRef.current = arrivalKey;
+    userPickedTabRef.current = true;
+    setActiveTab(resolvedTab);
+    setHighlightedCommandId(cmdParam);
+
+    const scrollTimer = window.setTimeout(() => {
+      const targetEl = document.getElementById(`cmd-${cmdParam}`);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 90);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedCommandId((prev) => (prev === cmdParam ? null : prev));
+    }, 3200);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [normalizedTarget, cmdParam, tabParam, loading, profileCommands, commandedByUser]);
 
   const getTagLabel = (tag: BoundaryTag) => {
     if (tag === 'noface') return t.tag_noface;
@@ -719,6 +794,10 @@ export function ProfilePage() {
                   onClick={() => {
                     userPickedTabRef.current = true;
                     setActiveTab(tab.id);
+                    setHighlightedCommandId(null);
+                    if (searchParams.has('tab') || searchParams.has('cmd')) {
+                      setSearchParams({}, { replace: true });
+                    }
                   }}
                   className={`relative flex-1 min-w-fit min-h-[48px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
                     active
@@ -754,6 +833,7 @@ export function ProfilePage() {
                       isOwner={isOwner}
                       isLiked={likedCommandIds.has(cmd.id)}
                       isPinnedInHallOfFame={profile.hallOfFame.includes(cmd.proofImageUrl)}
+                      highlighted={highlightedCommandId === cmd.id}
                       onToggleLike={toggleLikeCommand}
                       onPinToHallOfFame={pinProofToHallOfFame}
                       onOpenShareCard={setShareCommand}
@@ -776,6 +856,7 @@ export function ProfilePage() {
                       command={cmd}
                       isOwner={isOwner}
                       isLiked={false}
+                      highlighted={highlightedCommandId === cmd.id}
                       ownerProofReview={isOwner ? ownerProofReviews[cmd.id] : undefined}
                       onUploadProof={uploadCommandProof}
                     />
@@ -799,6 +880,7 @@ export function ProfilePage() {
                   command={cmd}
                   isOwner={isOwner}
                   isLiked={false}
+                  highlighted={highlightedCommandId === cmd.id}
                   onAccept={acceptCommand}
                   onDecline={declineCommand}
                   onSilentTrash={trashCommandSilently}
@@ -823,6 +905,7 @@ export function ProfilePage() {
                     command={cmd}
                     isOwner={isOwner}
                     isLiked={false}
+                    highlighted={highlightedCommandId === cmd.id}
                   />
                 ))}
               </div>
@@ -846,6 +929,7 @@ export function ProfilePage() {
                       isOwner={false}
                       isLiked={likedCommandIds.has(cmd.id)}
                       showOwnerHeader
+                      highlighted={highlightedCommandId === cmd.id}
                       onToggleLike={toggleLikeCommand}
                       onOpenShareCard={setShareCommand}
                     />

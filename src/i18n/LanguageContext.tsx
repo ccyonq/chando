@@ -156,7 +156,7 @@ const translations = {
       'Get notified whenever someone sends you a command, accepts your dare, uploads proof, follows you, or levels you up.',
     noAlertsYet:
       'No alerts yet. Commands, likes, follows, proof uploads, and level-ups will appear here.',
-    unreadClickDismiss: 'Unread · Click to dismiss',
+    unreadClickDismiss: 'Unread · Tap to view',
     notifTabAll: 'All',
     notifTabCommands: 'Commands',
     notifTabLikes: 'Likes',
@@ -432,7 +432,7 @@ const translations = {
     signInAlertsDesc:
       'รับการแจ้งเตือนเมื่อมีคนส่งคำสั่ง รับคำท้า อัปโหลดหลักฐาน ติดตามคุณ หรือเลเวลอัป',
     noAlertsYet: 'ยังไม่มีการแจ้งเตือน คำสั่ง การกดไลก์ การติดตาม รูปหลักฐาน และเลเวลอัปจะแสดงที่นี่',
-    unreadClickDismiss: 'ยังไม่อ่าน · แตะเพื่ออ่านแล้ว',
+    unreadClickDismiss: 'ยังไม่อ่าน · แตะเพื่อดู',
     notifTabAll: 'ทั้งหมด',
     notifTabCommands: 'คำสั่ง',
     notifTabLikes: 'ถูกใจ',
