@@ -1232,6 +1232,41 @@ export async function toggleLikeCommandAtomic(params: {
       }
     }
 
+    if (!serverLiked) {
+      const safeCommandText = (command.text.trim() || 'Completed proof').slice(0, 200);
+      const ownerLikeNotifId = generateId('ntf');
+      batch.set(doc(db, 'notifications', ownerLikeNotifId), {
+        recipientUid: ownerProfile.uid,
+        actorUid: liker.uid,
+        actorUsername: liker.username,
+        type: 'proof_liked',
+        commandId: command.id,
+        commandText: safeCommandText,
+        message: `@${liker.username} liked your photo proof (+${EXP_PER_LIKE_OWNER} EXP).`.slice(0, 200),
+        read: false,
+        createdAt: now,
+      });
+
+      if (
+        commanderProfile &&
+        commanderProfile.uid !== ownerProfile.uid &&
+        commanderProfile.uid !== liker.uid
+      ) {
+        const cmdLikeNotifId = generateId('ntf');
+        batch.set(doc(db, 'notifications', cmdLikeNotifId), {
+          recipientUid: commanderProfile.uid,
+          actorUid: liker.uid,
+          actorUsername: liker.username,
+          type: 'proof_liked',
+          commandId: command.id,
+          commandText: safeCommandText,
+          message: `@${liker.username} liked the proof for your dare (+${EXP_PER_LIKE_COMMANDER} EXP).`.slice(0, 200),
+          read: false,
+          createdAt: now,
+        });
+      }
+    }
+
     if (!serverLiked && nextOwnerLevel > prevOwnerLevel) {
       const levelNotifId = generateId('ntf');
       const rankName = calculateLevelProgress(nextOwnerTotalExp).rank.name;
@@ -1241,7 +1276,7 @@ export async function toggleLikeCommandAtomic(params: {
         actorUsername: liker.username,
         type: 'level_up',
         commandId: command.id,
-        commandText: command.text,
+        commandText: (command.text.trim() || 'Completed proof').slice(0, 200),
         message: `Level Up! You reached Lv.${nextOwnerLevel} (${rankName}) from proof likes.`,
         read: false,
         createdAt: now,

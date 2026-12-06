@@ -1,9 +1,11 @@
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bell,
   Camera,
   Check,
   CheckCheck,
+  Heart,
   MessageSquarePlus,
   ShieldAlert,
   ShieldCheck,
@@ -16,6 +18,17 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { formatRelativeTime } from '../utils/gamification';
 import { NotificationType } from '../types/chando';
 import { OfficialBadge } from '../components/RankBadge';
+
+type NotificationFilterTab = 'all' | 'commands' | 'likes' | 'followers';
+
+const COMMAND_NOTIFICATION_TYPES = new Set<NotificationType>([
+  'new_command',
+  'command_accepted',
+  'command_declined',
+  'proof_uploaded',
+  'proof_approved',
+  'proof_rejected',
+]);
 
 function NotificationIcon({ type }: { type: NotificationType }) {
   switch (type) {
@@ -31,6 +44,8 @@ function NotificationIcon({ type }: { type: NotificationType }) {
       return <ShieldCheck className="w-4 h-4 text-[#00BA7C]" />;
     case 'proof_rejected':
       return <ShieldAlert className="w-4 h-4 text-[#F4212E]" />;
+    case 'proof_liked':
+      return <Heart className="w-4 h-4 text-[#F91880]" />;
     case 'level_up':
       return <Trophy className="w-4 h-4 text-amber-400" />;
     case 'new_follower':
@@ -49,6 +64,38 @@ export function NotificationsPage() {
   } = useChando();
 
   const { t } = useLanguage();
+  const [activeTab, setActiveTab] = useState<NotificationFilterTab>('all');
+
+  const counts = useMemo(() => {
+    let commands = 0;
+    let likes = 0;
+    let followers = 0;
+    for (const n of notifications) {
+      if (COMMAND_NOTIFICATION_TYPES.has(n.type)) commands += 1;
+      else if (n.type === 'proof_liked') likes += 1;
+      else if (n.type === 'new_follower') followers += 1;
+    }
+    return {
+      all: notifications.length,
+      commands,
+      likes,
+      followers,
+    };
+  }, [notifications]);
+
+  const filteredNotifications = useMemo(() => {
+    switch (activeTab) {
+      case 'commands':
+        return notifications.filter((n) => COMMAND_NOTIFICATION_TYPES.has(n.type));
+      case 'likes':
+        return notifications.filter((n) => n.type === 'proof_liked');
+      case 'followers':
+        return notifications.filter((n) => n.type === 'new_follower');
+      case 'all':
+      default:
+        return notifications;
+    }
+  }, [notifications, activeTab]);
 
   if (!currentProfile) {
     return (
@@ -73,37 +120,87 @@ export function NotificationsPage() {
     );
   }
 
+  const emptyMessage =
+    activeTab === 'commands'
+      ? t.notifEmptyCommands
+      : activeTab === 'likes'
+      ? t.notifEmptyLikes
+      : activeTab === 'followers'
+      ? t.notifEmptyFollowers
+      : t.noAlertsYet;
+
   return (
     <div>
-      <header className="sticky top-[52px] lg:top-0 z-20 bg-black/90 backdrop-blur-md border-b border-[#2F3336] px-4 py-3.5 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-lg font-display font-bold text-[#E7E9EA]">
-            {t.notificationsTitle}
-          </h1>
-          <p className="text-xs text-[#71767B] font-mono tabular-nums">
-            {unreadNotificationsCount} {t.unreadSuffix}
-          </p>
+      <div className="sticky top-[52px] lg:top-0 z-20 bg-black/95 backdrop-blur-md">
+        <header className="border-b border-[#2F3336] px-4 py-3.5 flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-lg font-display font-bold text-[#E7E9EA]">
+              {t.notificationsTitle}
+            </h1>
+            <p className="text-xs text-[#71767B] font-mono tabular-nums">
+              {unreadNotificationsCount} {t.unreadSuffix}
+            </p>
+          </div>
+
+          {unreadNotificationsCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllNotificationsAsRead}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-full border border-[#2F3336] text-xs font-medium text-[#E7E9EA] hover:bg-[#16181C] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <CheckCheck className="w-4 h-4 text-[#D4FF2A]" />
+              {t.markAllRead}
+            </button>
+          )}
+        </header>
+
+        <div
+          role="tablist"
+          aria-label="Notification category filter"
+          className="flex overflow-x-auto no-scrollbar border-b border-[#2F3336]"
+        >
+          {(
+            [
+              { id: 'all', label: t.notifTabAll, count: counts.all },
+              { id: 'commands', label: t.notifTabCommands, count: counts.commands },
+              { id: 'likes', label: t.notifTabLikes, count: counts.likes },
+              { id: 'followers', label: t.notifTabFollowers, count: counts.followers },
+            ] as const
+          ).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative flex-1 min-w-fit min-h-[46px] px-3 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap ${
+                  active
+                    ? 'font-bold text-[#E7E9EA]'
+                    : 'font-medium text-[#71767B] hover:text-[#E7E9EA] hover:bg-[#0D0F12]'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="text-xs font-mono tabular-nums text-[#71767B]">
+                  {tab.count}
+                </span>
+                {active && (
+                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-10 h-[3px] rounded-full bg-[#D4FF2A]" />
+                )}
+              </button>
+            );
+          })}
         </div>
+      </div>
 
-        {unreadNotificationsCount > 0 && (
-          <button
-            type="button"
-            onClick={markAllNotificationsAsRead}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-full border border-[#2F3336] text-xs font-medium text-[#E7E9EA] hover:bg-[#16181C] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-          >
-            <CheckCheck className="w-4 h-4 text-[#D4FF2A]" />
-            {t.markAllRead}
-          </button>
-        )}
-      </header>
-
-      {notifications.length === 0 ? (
-        <div className="px-6 py-16 text-center text-sm text-[#71767B]">
-          {t.noAlertsYet}
+      {filteredNotifications.length === 0 ? (
+        <div className="px-6 py-16 text-center text-sm text-[#71767B] max-w-sm mx-auto">
+          {emptyMessage}
         </div>
       ) : (
         <div>
-          {notifications.map((ntf) => (
+          {filteredNotifications.map((ntf) => (
             <div
               key={ntf.id}
               onClick={() => !ntf.read && markNotificationAsRead(ntf.id)}

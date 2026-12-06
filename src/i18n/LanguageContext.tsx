@@ -155,8 +155,15 @@ const translations = {
     signInAlertsDesc:
       'Get notified whenever someone sends you a command, accepts your dare, uploads proof, follows you, or levels you up.',
     noAlertsYet:
-      'No alerts yet. Commands, follows, proof uploads, and level-ups will appear here.',
+      'No alerts yet. Commands, likes, follows, proof uploads, and level-ups will appear here.',
     unreadClickDismiss: 'Unread · Click to dismiss',
+    notifTabAll: 'All',
+    notifTabCommands: 'Commands',
+    notifTabLikes: 'Likes',
+    notifTabFollowers: 'Followers',
+    notifEmptyCommands: 'No command alerts yet. New dares, accepts, declines, and proof updates will appear here.',
+    notifEmptyLikes: 'No like alerts yet. When people like your completed proofs, they will appear here.',
+    notifEmptyFollowers: 'No follower alerts yet. When someone follows your profile, it will appear here.',
 
     // Auth Modal
     verifyEmailTitle: 'Verify your email',
@@ -405,8 +412,15 @@ const translations = {
     signInAlertsTitle: 'เข้าสู่ระบบเพื่อดูการแจ้งเตือน',
     signInAlertsDesc:
       'รับการแจ้งเตือนเมื่อมีคนส่งคำสั่ง รับคำท้า อัปโหลดหลักฐาน ติดตามคุณ หรือเลเวลอัป',
-    noAlertsYet: 'ยังไม่มีการแจ้งเตือน คำสั่ง การติดตาม รูปหลักฐาน และเลเวลอัปจะแสดงที่นี่',
+    noAlertsYet: 'ยังไม่มีการแจ้งเตือน คำสั่ง การกดไลก์ การติดตาม รูปหลักฐาน และเลเวลอัปจะแสดงที่นี่',
     unreadClickDismiss: 'ยังไม่อ่าน · แตะเพื่ออ่านแล้ว',
+    notifTabAll: 'ทั้งหมด',
+    notifTabCommands: 'คำสั่ง',
+    notifTabLikes: 'ถูกใจ',
+    notifTabFollowers: 'ผู้ติดตาม',
+    notifEmptyCommands: 'ยังไม่มีการแจ้งเตือนคำสั่ง เมื่อมีคำท้าใหม่ การรับทำ หรืออัปเดตหลักฐานจะแสดงที่นี่',
+    notifEmptyLikes: 'ยังไม่มีการแจ้งเตือนถูกใจ เมื่อมีคนกดไลก์รูปหลักฐานของคุณจะแสดงที่นี่',
+    notifEmptyFollowers: 'ยังไม่มีการแจ้งเตือนผู้ติดตาม เมื่อมีคนกดติดตามโปรไฟล์ของคุณจะแสดงที่นี่',
 
     // Auth Modal
     verifyEmailTitle: 'ยืนยันอีเมลของคุณ',

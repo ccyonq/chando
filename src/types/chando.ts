@@ -9,6 +9,7 @@ export type NotificationType =
   | 'proof_uploaded'
   | 'proof_approved'
   | 'proof_rejected'
+  | 'proof_liked'
   | 'level_up'
   | 'new_follower';
 
