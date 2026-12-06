@@ -1,7 +1,6 @@
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, Auth } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer, Firestore } from 'firebase/firestore';
-import { getStorage, FirebaseStorage } from 'firebase/storage';
 import appletConfig from '../../firebase-applet-config.json';
 
 /**
@@ -47,7 +46,6 @@ export const isFirebaseConfigured = hasRealFirebaseKeys(activeRawConfig);
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
-let storage: FirebaseStorage | null = null;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -56,7 +54,6 @@ if (isFirebaseConfigured) {
   auth = getAuth(app);
   const databaseId = activeRawConfig.firestoreDatabaseId || '(default)';
   db = databaseId === '(default)' ? getFirestore(app) : getFirestore(app, databaseId);
-  storage = getStorage(app);
 
   // Startup connection validation to catch offline or misconfigured database IDs early
   (async function testConnection() {
@@ -71,4 +68,4 @@ if (isFirebaseConfigured) {
   })();
 }
 
-export { app, auth, db, storage, googleProvider };
+export { app, auth, db, googleProvider };

@@ -580,9 +580,8 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
 
       let finalAvatarUrl = updates.avatarUrl;
       if (updates.avatarFile) {
-        const ext = updates.avatarFile.mimeType === 'image/webp' ? 'webp' : 'jpg';
         finalAvatarUrl = await uploadCompressedImageToStorage(
-          `avatars/${currentProfile.uid}/avatar_${Date.now()}.${ext}`,
+          { kind: 'avatar' },
           updates.avatarFile
         );
       }
@@ -843,9 +842,8 @@ export function ChandoProvider({ children }: { children: React.ReactNode }) {
     async (command: ChandoCommand, compressed: CompressedImageResult) => {
       if (!currentProfile || currentProfile.uid !== command.ownerUid) return;
 
-      const ext = compressed.mimeType === 'image/webp' ? 'webp' : 'jpg';
       const proofImageUrl = await uploadCompressedImageToStorage(
-        `proofs/${currentProfile.uid}/${command.id}/proof_${Date.now()}.${ext}`,
+        { kind: 'proof', commandId: command.id },
         compressed
       );
 

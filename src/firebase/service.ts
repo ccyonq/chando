@@ -13,8 +13,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { db, storage } from './config';
+import { auth, db } from './config';
 import { handleFirestoreError, OperationType } from './errors';
 import {
   BoundaryTag,
@@ -790,19 +789,77 @@ export async function silentTrashCommand(commandId: string): Promise<void> {
   }
 }
 
+export type ImageUploadTarget =
+  | { kind: 'avatar' }
+  | { kind: 'hall_of_fame' }
+  | { kind: 'proof'; commandId: string };
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 export async function uploadCompressedImageToStorage(
-  storagePath: string,
+  target: ImageUploadTarget,
   compressed: CompressedImageResult
 ): Promise<string> {
-  if (!storage) {
-    throw new Error('Firebase Storage is not configured.');
+  const currentUser = auth?.currentUser;
+  if (!currentUser) {
+    throw new Error('Please sign in before uploading photos.');
   }
-  const storageRef = ref(storage, storagePath);
-  await uploadBytes(storageRef, compressed.blob, {
-    contentType: compressed.mimeType,
-    cacheControl: 'public,max-age=31536000',
-  });
-  return await getDownloadURL(storageRef);
+
+  const idToken = await currentUser.getIdToken();
+  const dataBase64 = await blobToBase64(compressed.blob);
+
+  let response: Response;
+  try {
+    response = await fetch('/api/upload-image', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        kind: target.kind,
+        ...(target.kind === 'proof' ? { commandId: target.commandId } : {}),
+        mimeType: compressed.mimeType,
+        dataBase64,
+      }),
+    });
+  } catch {
+    throw new Error('Network error while uploading image. Check your connection and try again.');
+  }
+
+  const rawText = await response.text();
+  let parsed: { url?: string; error?: string } = {};
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText) as { url?: string; error?: string };
+    } catch {
+      // Non-JSON response (e.g. HTML 404 page on static-only hosts)
+    }
+  }
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error(
+        'Upload endpoint (/api/upload-image) was not found. Make sure you are running on Vercel or the Node server.'
+      );
+    }
+    throw new Error(parsed.error || `Photo upload failed (HTTP ${response.status}).`);
+  }
+
+  if (typeof parsed.url !== 'string' || !parsed.url.startsWith('https://')) {
+    throw new Error('Upload server returned an invalid image URL.');
+  }
+
+  return parsed.url;
 }
 
 export async function submitProofForReview(params: {

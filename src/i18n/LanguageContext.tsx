@@ -193,7 +193,7 @@ const translations = {
 
     // Edit Profile Modal
     bioLabel: 'Bio',
-    autoCompressedHint: 'Auto-compressed under 600KB on upload',
+    autoCompressedHint: 'Auto-compressed under 800KB on upload',
     saveChanges: 'Save Changes',
     cropAvatarTitle: 'Crop Profile Photo',
     cropDragZoomHint: 'Drag to reposition and adjust zoom to frame your profile photo.',
@@ -469,7 +469,7 @@ const translations = {
 
     // Edit Profile Modal
     bioLabel: 'ไบโอ',
-    autoCompressedHint: 'ระบบจะบีบอัดรูปให้ต่ำกว่า 600KB อัตโนมัติ',
+    autoCompressedHint: 'ระบบจะบีบอัดรูปให้ต่ำกว่า 800KB อัตโนมัติ',
     saveChanges: 'บันทึกการเปลี่ยนแปลง',
     cropAvatarTitle: 'ครอบตัดรูปโปรไฟล์',
     cropDragZoomHint: 'ลากเพื่อจัดตำแหน่งและปรับระดับซูมให้พอดีกรอบ',

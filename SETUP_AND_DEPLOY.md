@@ -1,139 +1,73 @@
-# Chando — Setup & GitHub Pages Deployment Guide
+# Chando — Setup & Deployment Guide (Vercel + Cloudflare R2 + Firebase)
 
-**Chando** (ฉัน + Do) is a photo-proof social command platform built with **React + Vite + Tailwind CSS + HashRouter** and backed by **Firebase v10+ (Auth, Cloud Firestore, and Storage)**.
+**Chando** (ฉัน + Do) is a photo-proof social command platform built with **React + Vite + Tailwind CSS + HashRouter**, backed by **Firebase (Auth & Cloud Firestore)** and **Cloudflare R2** for image storage via `/api/upload-image`.
 
 ---
 
-## Step 1: Create Your Firebase Project & Enable Services
+## Step 1: Create Your Firebase Project (Auth + Firestore)
 
 1. Go to the [Firebase Console](https://console.firebase.google.com/) and click **Add project**.
-2. Name your project (for example, `chando-app`) and finish creation.
-3. **Register a Web App:**
-   - Click the Web icon (`</>`) on the Project Overview page.
-   - Register the app (e.g., `chando-web`) and copy the generated `firebaseConfig` object.
-4. **Enable Firebase Authentication:**
+2. Register a **Web App** (`</>`) and copy the `firebaseConfig` object if you are using your own Firebase project.
+3. **Enable Firebase Authentication:**
    - Navigate to **Build → Authentication → Get started**.
-   - Under **Sign-in method**, enable:
-     - **Google** (choose a support email and save).
-     - **Email/Password** (enable the first toggle and save).
-   - Under **Settings → Authorized domains**, click **Add domain** and add `<your-github-username>.github.io` (plus `localhost` for local dev).
-5. **Create Cloud Firestore Database:**
+   - Under **Sign-in method**, enable **Google** and **Email/Password**.
+   - Under **Settings → Authorized domains**, add your Vercel domain (e.g. `chando-me.vercel.app`) and `localhost`.
+4. **Create Cloud Firestore Database & Publish Rules:**
    - Navigate to **Build → Firestore Database → Create database**.
-   - Choose your preferred region and start in **Production mode**.
-6. **Enable Firebase Storage:**
-   - Navigate to **Build → Storage → Get started**.
-   - Choose the same region and finish setup.
+   - Copy `/firestore.rules` into **Firestore Database → Rules** and click **Publish**.
+
+*(Note: Firebase Storage is no longer required—all avatars and proof photos upload to Cloudflare R2.)*
 
 ---
 
-## Step 2: Paste Your `firebaseConfig`
+## Step 2: Set Up Cloudflare R2 (10 GB Free, $0 Egress)
 
-Open `src/firebase/config.ts` and update the `MANUAL_FIREBASE_CONFIG` block:
-
-```ts
-const USE_MANUAL_CONFIG = true;
-
-const MANUAL_FIREBASE_CONFIG = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID",
-  firestoreDatabaseId: "(default)",
-};
-```
-
-> **Safe Fallback Mode:** If you leave placeholder values in `MANUAL_FIREBASE_CONFIG`, Chando detects it automatically and runs cleanly in **Interactive Sandbox Mode** without crashing.
-
----
-
-## Step 3: Deploy Security Rules (Firestore + Storage)
-
-### A. Firestore Security Rules (`firestore.rules`)
-Copy the entire contents of `/firestore.rules` from this repository into **Firebase Console → Firestore Database → Rules** and click **Publish**.
-
-Key protections enforced server-side:
-- **Zero Self-Posting:** `commanderUid != ownerUid` blocks profile owners from creating commands on their own feed.
-- **Proof-Only Replies:** Only `proofImageUrl` is permitted when completing a command (`in_progress → completed`); text reply fields are rejected by strict `hasOnly()` key checks.
-- **Anti-EXP Manipulation:** Users cannot edit `ownerExp`, `commanderExp`, or completion counters directly. `+10 Owner EXP` and `+5 Commander EXP` are only accepted when verified atomically (`existsAfter`) alongside a unique `commands/{id}/likes/{likerUid}` document where `likerUid != ownerUid`.
-- **PII Isolation:** User email addresses live exclusively in `users_private/{uid}` with strict owner-only reads.
-
-*(Please review and audit `firestore.rules` for your specific production requirements before opening broadly to public traffic.)*
-
-### B. Firebase Storage Rules (`storage.rules`)
-Copy `/storage.rules` into **Firebase Console → Storage → Rules** and click **Publish**. It restricts uploads to verified owners only, image MIME types (`jpeg`, `webp`, `png`), and strictly `<= 650KB` (matching our client-side HTML5 Canvas compressor targeting `< 600KB`).
+1. Log into the [Cloudflare Dashboard](https://dash.cloudflare.com/) and open **R2 Object Storage**.
+2. Click **Create bucket** (e.g., name it `chando-media`, Location: Automatic).
+3. **Enable Public Read Access:**
+   - Open your bucket → **Settings → Public Development URL** (or **Custom Domains**).
+   - Enable the **Public Development URL** (it looks like `https://pub-xxxxxxxxxxxxxxxx.r2.dev`) and copy it—this is your `R2_PUBLIC_URL`.
+4. **Add CORS Policy (Required for Story Share Cards):**
+   - Inside your bucket → **Settings → CORS Policy**, click **Edit CORS policy** and paste:
+     ```json
+     [
+       {
+         "AllowedOrigins": ["*"],
+         "AllowedMethods": ["GET", "HEAD"],
+         "AllowedHeaders": ["*"],
+         "MaxAgeSeconds": 86400
+       }
+     ]
+     ```
+   - Save the CORS policy so `<canvas>` Story Share Card exports can read public R2 images cleanly.
+5. **Create an R2 API Token:**
+   - Go back to **R2 Object Storage → Manage R2 API Tokens → Create API token**.
+   - Permissions: **Object Read & Write**.
+   - Scope: **Apply to specific buckets only** → select `chando-media` (recommended).
+   - Copy your **Account ID**, **Access Key ID**, and **Secret Access Key**.
 
 ---
 
-## Step 4: Push to GitHub & Deploy Live on GitHub Pages
+## Step 3: Add Environment Variables in Vercel (or `.env` Locally)
 
-Chando uses **`HashRouter`** (`/#/username`) and Vite `base: './'`, so every profile URL (`https://<user>.github.io/<repo>/#/pleng_draws`) resolves cleanly with zero 404 errors on refresh.
+In your **Vercel Dashboard → Project → Settings → Environment Variables**, add:
 
-1. Initialize Git and push your repository to GitHub:
-   ```bash
-   git init
-   git add .
-   git commit -m "Initial commit: Chando app"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/<your-repo>.git
-   git push -u origin main
-   ```
+| Variable | Example Value |
+| --- | --- |
+| `R2_ACCOUNT_ID` | `your_cloudflare_account_id` |
+| `R2_ACCESS_KEY_ID` | `your_r2_access_key_id` |
+| `R2_SECRET_ACCESS_KEY` | `your_r2_secret_access_key` |
+| `R2_BUCKET_NAME` | `chando-media` |
+| `R2_PUBLIC_URL` | `https://pub-xxxxxxxxxxxxxxxx.r2.dev` |
+| `FIREBASE_PROJECT_ID` | `gen-lang-client-0490679108` *(match your Firebase projectId)* |
 
-2. Create `.github/workflows/deploy.yml` in your repo to build and deploy automatically on every push to `main`:
-   ```yaml
-   name: Deploy Chando to GitHub Pages
+> **Important:** After saving environment variables in Vercel, trigger a **Redeploy** so the `/api/upload-image` serverless function picks them up.
 
-   on:
-     push:
-       branches: ["main"]
-     workflow_dispatch:
+---
 
-   permissions:
-     contents: read
-     pages: write
-     id-token: write
+## How Uploads & Security Work
 
-   concurrency:
-     group: "pages"
-     cancel-in-progress: false
-
-   jobs:
-     build:
-       runs-on: ubuntu-latest
-       steps:
-         - name: Checkout
-           uses: actions/checkout@v5
-         - name: Setup Node.js
-           uses: actions/setup-node@v5
-           with:
-             node-version: "24"
-         - name: Setup Pages
-           uses: actions/configure-pages@v5
-         - name: Install dependencies
-           run: |
-             if [ -f package-lock.json ]; then
-               npm ci --legacy-peer-deps
-             else
-               npm install --legacy-peer-deps
-             fi
-         - name: Build production bundle
-           run: npm run build
-         - name: Upload artifact
-           uses: actions/upload-pages-artifact@v3
-           with:
-             path: ./dist
-
-     deploy:
-       environment:
-         name: github-pages
-         url: ${{ steps.deployment.outputs.page_url }}
-       runs-on: ubuntu-latest
-       needs: build
-       steps:
-         - name: Deploy to GitHub Pages
-           id: deployment
-           uses: actions/deploy-pages@v4
-   ```
-
-3. In your GitHub repository, go to **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**, and wait ~1 minute for your live site URL!
+- Client-side compression resizes photos up to **1800px** (`< 800 KB` WebP/JPEG) before uploading.
+- The browser sends the compressed image plus the user's Firebase ID token (`Authorization: Bearer <token>`) to `/api/upload-image`.
+- `/api/upload-image` cryptographically verifies the Firebase JWT (`RS256`, audience, issuer, expiry, and `email_verified === true`), checks image magic bytes (JPEG/PNG/WebP) and size (`<= 1 MB`), constructs a safe object key server-side from the verified `uid`, and signs an AWS SigV4 `PUT` directly to your private R2 bucket.
+- Your R2 credentials stay strictly on the server and are never bundled into client JavaScript.

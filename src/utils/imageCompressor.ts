@@ -7,8 +7,8 @@ export interface CompressedImageResult {
   height: number;
 }
 
-const MAX_TARGET_BYTES = 580 * 1024; // Strictly under 600KB budget
-const DEFAULT_MAX_DIMENSION = 1600;
+const MAX_TARGET_BYTES = 780 * 1024; // Strictly under 800KB budget
+const DEFAULT_MAX_DIMENSION = 1800;
 
 function loadImageElement(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -112,8 +112,8 @@ async function encodeCanvasUnderBudget(
 
 /**
  * Client-side HTML5 Canvas image optimizer.
- * Resizes and adaptively compresses any user-uploaded photo to WebP/JPEG strictly under 600KB
- * before uploading to Firebase Storage to balance crisp quality with free-tier capacity.
+ * Resizes and adaptively compresses any user-uploaded photo to WebP/JPEG strictly under 800KB
+ * before uploading to Cloudflare R2 for crisp high-resolution proofs with zero egress fees.
  */
 export async function compressImage(
   file: File,
@@ -139,7 +139,7 @@ export async function compressImage(
 
 /**
  * Crops a user-selected source rectangle from an image into a square avatar (default 512x512)
- * and compresses it strictly under 600KB.
+ * and compresses it strictly under 800KB.
  */
 export async function cropAndCompressImage(
   img: HTMLImageElement,

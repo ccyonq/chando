@@ -85,7 +85,7 @@ export function CommandCard({
     setBusyAction('compress');
     setUploadError(null);
     try {
-      const compressed = await compressImage(file, 1600);
+      const compressed = await compressImage(file, 1800);
       setPendingProof(compressed);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Could not compress photo.');
